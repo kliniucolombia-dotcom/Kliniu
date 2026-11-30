@@ -181,7 +181,8 @@ async function getProductMediaToSend(
     const candidates = offered.length > 0 ? offered : productsNamedIn(products, currentReply);
     const alreadyShown = history.filter(({ role }) => role === "assistant").map(({ content }) => content).join("\n");
     return [...new Map(candidates.map((p) => [p.slug, p])).values()]
-      .filter((p) => p.imagen && !alreadyShown.includes(`📸 Foto de ${p.nombre} enviada.`))
+      // Agotado (soldOut) no se muestra: aunque el texto lo nombre, no se vende.
+      .filter((p) => p.imagen && p.puedeComprar !== false && !alreadyShown.includes(`📸 Foto de ${p.nombre} enviada.`))
       .slice(0, 4)
       .map((p) => ({
         url: toWatiImageUrl(p.imagen.startsWith("http") ? p.imagen : `${SITE_URL}${p.imagen}`),
@@ -196,9 +197,9 @@ async function getProductMediaToSend(
     const lastUserMessage = [...history].reverse().find(({ role }) => role === "user")?.content;
     const query = [lastUserMessage, message].filter(Boolean).join(" ") || message;
     const snapshot = await getCatalogSnapshot(query);
-    product = snapshot.matchedProducts[0];
+    product = snapshot.matchedProducts.find((p) => p.puedeComprar !== false) ?? null;
   }
-  if (!product) return [];
+  if (!product || product.puedeComprar === false) return [];
 
   // El cliente pidió fotos explícitamente: se envía la galería (hasta 4).
   const marker = `📸 Foto de ${product.nombre} enviada.`;
@@ -993,7 +994,8 @@ async function processWebhook(payload: WatiWebhookPayload) {
     const productMedia =
       orderCreated || isPostSaleReply || handedOff
         ? []
-        : await getProductMediaToSend(history, text, reply);
+        // Una imagen del cliente llega como "(imagen) Se ve…": esa palabra no es pedir fotos.
+        : await getProductMediaToSend(history, imageDescription ? "" : text, reply);
     for (const media of productMedia) {
       try {
         await sendWatiFileFromUrl(phone, media);

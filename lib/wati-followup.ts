@@ -67,7 +67,8 @@ export type RemarketingConfig = {
 const CONFIG_KEY = "wati_remarketing";
 const DEFAULT_CONFIG: RemarketingConfig = {
   enabled: true,
-  delaysMin: [270, 540, 810, 1080, 1350],
+  // 2 toques (4 h y 20 h): con 5, del 3.º en adelante respondía ~1 % (nov-2026) y solo molestaba.
+  delaysMin: [240, 1200],
   days: [1, 2, 3, 4, 5, 6],
   cooldownDays: 7,
   promotions: [],
@@ -380,7 +381,8 @@ export function detectCommercialStage(
 function findDiscussedProduct(products: StoreProduct[], transcript: string) {
   const text = transcript.toLowerCase();
   let best: { product: StoreProduct; pos: number } | null = null;
-  for (const product of products) {
+  // Un agotado no se retoma en el seguimiento: no se puede vender.
+  for (const product of products.filter((p) => p.puedeComprar !== false)) {
     const pos = Math.max(
       text.lastIndexOf(`/producto/${product.slug}`),
       text.lastIndexOf(product.nombre.toLowerCase()),
@@ -443,6 +445,8 @@ REGLAS:
 - Si conversation_stage indica intención de compra, prioriza el cierre.
 - Si customer.is_home es true (cliente de hogar): no ofrezcas packs ni compra por volumen, no hables de "alto tráfico", "institucional" ni de negocios, y no pidas cantidad más allá de las unidades para su casa. Habla de tamaño, facilidad de uso y diseño.
 - No preguntes datos que ya están en "customer" (tipo de espacio, ciudad, cantidad) ni que el cliente ya dijo en la conversación.
+- Habla solo del producto de "product" o de las "alternatives": nunca de un producto de otro tipo (papel higiénico, toallas para manos y servilletas son tipos distintos) ni de uno agotado.
+- Los "packs" son presentaciones de insumos o compra por volumen para negocios: no ofrezcas packs de un dispensador como si fueran unidades sueltas.
 - Regla maestra: no persigas al cliente, dale una razón nueva para responder.
 - Si en la conversación el cliente nunca preguntó por un producto o categoría, o pidió no ser contactado, o ya cerró la compra, devuelve skip=true.
 Devuelve SOLO un JSON con esta forma:
@@ -461,7 +465,7 @@ type GeneratorOutput = {
 async function generateRemarketingMessage(context: unknown): Promise<GeneratorOutput> {
   const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
   const completion = await openai.chat.completions.create({
-    model: process.env.OPENAI_WATI_MODEL ?? "gpt-4.1-mini",
+    model: process.env.OPENAI_WATI_MODEL ?? "gpt-4.1",
     temperature: 0.5,
     max_tokens: 400,
     response_format: { type: "json_object" },
@@ -573,7 +577,8 @@ export async function sendPendingWatiFollowUps(now = new Date(), onlyConversatio
       const chronological = [...messages].reverse();
       const transcript = chronological.map((m) => `${m.role}: ${m.content}`).join("\n");
       const product =
-        products.find((p) => p.slug === conversation.chosenProductSlug) ?? findDiscussedProduct(products, transcript);
+        products.find((p) => p.slug === conversation.chosenProductSlug && p.puedeComprar !== false) ??
+        findDiscussedProduct(products, transcript);
       // Spec §6: solo se activa si el cliente preguntó por un producto o categoría.
       const userText = normalizeText(chronological.filter((m) => m.role === "USER").map((m) => m.content).join(" "));
       if (!product && !PRODUCT_INTEREST.test(userText)) {
@@ -636,7 +641,11 @@ export async function sendPendingWatiFollowUps(now = new Date(), onlyConversatio
 
       const output = await generateRemarketingMessage({
         remarketing_stage: dueStage,
-        stage_goal: conversation.commercialStage === "PURCHASE_INTENT" ? CLOSING_GOAL : STAGE_GOALS[dueStage],
+        stage_goal:
+          (conversation.commercialStage === "PURCHASE_INTENT" ? CLOSING_GOAL : STAGE_GOALS[dueStage]) +
+          (dueStage === config.delaysMin.length
+            ? " Es el ÚLTIMO seguimiento: mensaje corto y amable, deja la puerta abierta sin presionar y sin pedir respuesta urgente."
+            : ""),
         conversation_stage: conversation.commercialStage,
         customer: {
           name: conversation.contactName?.split(/\s+/)[0] ?? null,

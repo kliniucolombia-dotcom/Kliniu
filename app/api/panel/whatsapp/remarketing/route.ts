@@ -35,7 +35,8 @@ function validate(body: unknown): RemarketingConfig | null {
   const ok =
     typeof c.enabled === "boolean" &&
     Array.isArray(c.delaysMin) &&
-    c.delaysMin.length === 5 &&
+    c.delaysMin.length >= 1 &&
+    c.delaysMin.length <= 5 &&
     c.delaysMin.every((d, i) => Number.isInteger(d) && d > 0 && d < 24 * 60 && (i === 0 || d > c.delaysMin[i - 1])) &&
     Array.isArray(c.days) &&
     c.days.every((d) => Number.isInteger(d) && d >= 0 && d <= 6) &&

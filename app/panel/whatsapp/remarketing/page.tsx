@@ -206,7 +206,7 @@ export default function RemarketingPage() {
             <h1 className="flex items-center gap-2 text-lg font-bold text-[#0C535B]">
               <MdAutorenew size={22} /> Remarketing IA
             </h1>
-            <p className="text-xs text-[#64748B]">Seguimiento automático de 5 etapas dentro de las 24 h de WhatsApp.</p>
+            <p className="text-xs text-[#64748B]">Seguimiento automático de {config.delaysMin.length} {config.delaysMin.length === 1 ? "mensaje" : "mensajes"} dentro de las 24 h de WhatsApp.</p>
           </div>
         </div>
         <Toggle checked={config.enabled} onChange={(enabled) => patch({ enabled })} label={config.enabled ? "Activo" : "Pausado"} />
@@ -298,6 +298,29 @@ export default function RemarketingPage() {
                 </span>
               </label>
             ))}
+            <div className="flex gap-2 pt-1">
+              {config.delaysMin.length < 5 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const last = config.delaysMin[config.delaysMin.length - 1] ?? 0;
+                    patch({ delaysMin: [...config.delaysMin, Math.min(last + 120, 1439)] });
+                  }}
+                  className="rounded-lg border border-[#CFE8EA] px-2.5 py-1 text-xs font-bold text-[#0C535B] hover:bg-[#EAF7F8]"
+                >
+                  + Agregar mensaje
+                </button>
+              )}
+              {config.delaysMin.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() => patch({ delaysMin: config.delaysMin.slice(0, -1) })}
+                  className="rounded-lg border border-[#CFE8EA] px-2.5 py-1 text-xs font-bold text-[#64748B] hover:bg-[#F1F5F9]"
+                >
+                  Quitar el último
+                </button>
+              )}
+            </div>
             <p className="text-[11px] text-[#64748B]">Minutos desde el último mensaje del cliente. Máximo 23h 59m (ventana de WhatsApp).</p>
           </div>
 

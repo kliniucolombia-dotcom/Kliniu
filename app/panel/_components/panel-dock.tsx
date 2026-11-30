@@ -23,6 +23,11 @@ const sized = (el: React.ReactNode, size: number) => (isValidElement(el) ? clone
 const norm = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 const matches = (pathname: string, href: string) => pathname === href || pathname.startsWith(href + "/");
 
+/** Páginas de pantalla completa (el chat escribe pegado al borde): el dock arranca escondido y solo
+ *  aparece al pasar por la rayita o enfocarlo; no reacciona al mouse cerca del borde ni al scroll. */
+const IMMERSIVE = ["/panel/whatsapp"];
+export const isImmersive = (pathname: string) => IMMERSIVE.some((h) => matches(pathname, h));
+
 type Cat = NavItem & { children?: NavChild[]; tone: number; target: string };
 
 export function PanelDock({
@@ -81,7 +86,10 @@ export function PanelDock({
   // Auto-ocultar estilo macOS: se esconde al bajar el scroll y reaparece al subir,
   // al acercar el mouse al borde inferior, al tocar la rayita o al enfocar con teclado.
   const [hiddenState, setHiddenState] = useState<{ hidden: boolean; path: string }>({ hidden: false, path: pathname });
-  const hidden = hiddenState.hidden && hiddenState.path === pathname; // al cambiar de ruta vuelve a mostrarse
+  const immersive = isImmersive(pathname);
+  // Al cambiar de ruta vuelve a su estado por defecto: visible, o escondido en las inmersivas.
+  const hidden = hiddenState.path === pathname ? hiddenState.hidden : immersive;
+  const dockRef = useRef<HTMLDivElement>(null);
   const setHidden = (v: boolean) => setHiddenState({ hidden: v, path: pathname });
   const hoverRef = useRef(false);
   const mouseYRef = useRef(-1);
@@ -90,6 +98,14 @@ export function PanelDock({
   useEffect(() => {
     const last = new WeakMap<EventTarget, number>();
     const nearBottom = () => mouseYRef.current > window.innerHeight - EDGE;
+    if (immersive) {
+      // Tocar o hacer clic fuera del dock lo vuelve a esconder (en táctil no hay mouseleave).
+      const onDown = (e: PointerEvent) => {
+        if (!dockRef.current?.contains(e.target as Node)) setHidden(true);
+      };
+      window.addEventListener("pointerdown", onDown);
+      return () => window.removeEventListener("pointerdown", onDown);
+    }
     const onMove = (e: MouseEvent) => {
       mouseYRef.current = e.clientY;
       if (nearBottom()) setHidden(false);
@@ -141,9 +157,12 @@ export function PanelDock({
         <span className="mx-auto mt-4 block h-1.5 w-16 rounded-full bg-[#002A2E]/70 shadow-[0_0_0_1px_rgba(255,255,255,0.5)]" />
       </button>
       <div
-        className="panel-dock fixed bottom-3 left-1/2 z-40 max-w-[calc(100vw-16px)] -translate-x-1/2"
+        ref={dockRef}
+        // Escondido, su caja sigue ocupando el lugar del dock: sin pointer-events no "atrapa" el mouse
+        // sobre lo que hay debajo (el campo de escribir del chat). Solo la rayita lo vuelve a mostrar.
+        className={`panel-dock fixed bottom-3 left-1/2 z-40 max-w-[calc(100vw-16px)] -translate-x-1/2 ${hidden ? "pointer-events-none" : ""}`}
         onMouseEnter={() => { hoverRef.current = true; show(); }}
-        onMouseLeave={() => { hoverRef.current = false; }}
+        onMouseLeave={() => { hoverRef.current = false; if (immersive) setHidden(true); }}
         onFocusCapture={show}
       >
        <div

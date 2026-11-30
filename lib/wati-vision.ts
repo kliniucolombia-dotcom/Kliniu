@@ -6,6 +6,7 @@ const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 const VISION_PROMPT =
   "Eres el lector de imágenes de un chat de ventas de Kliniu (dispensadores, jabón, papel e insumos de aseo). " +
   "Describe en máximo 3 frases, en español, solo lo que se ve: texto visible (precios, nombres de producto, mensajes de chat) y qué producto o lugar aparece. " +
+  "Si aparece un dispensador, di qué tipo parece por su forma y salida: jabón/gel (válvula o pulsador abajo), papel higiénico (rollo grande o jumbo), toallas para manos (center pull con salida central por abajo, en rollo con palanca o autocorte, o interfoliadas) o servilletas; si no es claro, dilo. " +
   "No repitas ni transcribas cédulas, números de cuenta, tarjetas ni datos de comprobantes de pago: di solo 'comprobante de pago' o 'documento de identidad'. " +
   "Si no se entiende o no tiene relación con aseo o con un chat de compra, responde exactamente: ILEGIBLE.";
 

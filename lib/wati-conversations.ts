@@ -300,12 +300,48 @@ export async function syncAdvisorMessagesFromWati(conversationId: string) {
       conversationId,
       role: "AGENT" as const,
       content: isText ? text! : text ? `📎 (${message.type}) ${text}` : `📎 (${message.type} enviado)`,
+      // Con mediaType el panel pide el archivo a WATI por externalId (también sirve para salientes).
+      mediaType: isText ? null : message.type!,
       createdAt,
     }];
   });
   if (data.length === 0) return 0;
   const result = await prisma.watiMessage.createMany({ data, skipDuplicates: true });
+  if (result.count > 0) {
+    // Lo que escribió el asesor es actividad del chat: lo sube en la bandeja (nunca lo baja).
+    const latest = new Date(Math.max(...data.map((m) => m.createdAt.getTime())));
+    await prisma.watiConversation.updateMany({ where: { id: conversationId, updatedAt: { lt: latest } }, data: { updatedAt: latest } });
+  }
   return result.count;
+}
+
+const RECENT_SYNC_EVERY_MS = 20_000;
+const RECENT_SYNC_LIMIT = 8;
+let recentSyncAt = 0;
+
+/**
+ * WATI no avisa por webhook lo que un asesor escribe directo allá. Al cargar la bandeja se
+ * revisan los chats activos más recientes (donde suele responder el asesor). Devuelve cuántos
+ * mensajes importó. ponytail: throttle por instancia; webhook de WATI si se necesita tiempo real.
+ */
+export async function syncRecentAdvisorMessages() {
+  if (!prisma || Date.now() - recentSyncAt < RECENT_SYNC_EVERY_MS) return 0;
+  recentSyncAt = Date.now();
+  const recent = await prisma.watiConversation.findMany({
+    where: { archivedAt: null, updatedAt: { gte: new Date(Date.now() - 24 * 3600_000) } },
+    orderBy: { updatedAt: "desc" },
+    take: RECENT_SYNC_LIMIT,
+    select: { id: true },
+  });
+  const counts = await Promise.all(
+    recent.map(({ id }) =>
+      syncAdvisorMessagesFromWati(id).catch((error) => {
+        console.error("WATI_ADVISOR_SYNC_FAILED", id, error);
+        return 0;
+      }),
+    ),
+  );
+  return counts.reduce((a, b) => a + b, 0);
 }
 
 export async function getWatiConversationMessages(conversationId: string) {  if (!prisma) throw new Error("DATABASE_NOT_CONFIGURED");

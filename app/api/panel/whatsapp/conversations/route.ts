@@ -1,8 +1,10 @@
+import { after } from "next/server";
 import { requirePermission } from "@/lib/permissions";
 import {
   deleteAllWatiConversations,
   getAllWatiConversations,
   startWatiConversation,
+  syncRecentAdvisorMessages,
 } from "@/lib/wati-conversations";
 import { broadcastPanelUpdate } from "@/lib/realtime";
 
@@ -13,6 +15,10 @@ export async function GET(request: Request) {
   const conversations = await getAllWatiConversations(
     new URL(request.url).searchParams.get("archived") === "1",
   );
+  // Después de responder: trae lo que los asesores escribieron en WATI y, si hubo algo, avisa al panel.
+  after(async () => {
+    if ((await syncRecentAdvisorMessages()) > 0) await broadcastPanelUpdate("wati");
+  });
   return Response.json(conversations);
 }
 

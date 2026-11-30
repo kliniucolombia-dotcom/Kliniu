@@ -322,7 +322,10 @@ export async function buildFullCatalogContext() {
       product.sku && `referencia: ${product.sku}`,
       `marca: ${product.marca}`,
       `precio: ${formatearMoneda(product.precioValor)}`,
-      `disponibilidad: ${product.disponibilidad}`,
+      // Agotado manual (soldOut): se lista para poder responder si lo piden, pero no se ofrece.
+      product.puedeComprar === false
+        ? "AGOTADO: NO lo ofrezcas, no lo enlaces ni lo recomiendes; si el cliente lo pide, dile que está agotado y ofrece la alternativa disponible más parecida"
+        : `disponibilidad: ${product.disponibilidad}`,
       `stock: ${product.stock ?? 0}`,
       `slug: ${product.slug}`,
       colors.length > 0 && `colores: ${colors.join(", ")}`,

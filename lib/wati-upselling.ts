@@ -81,6 +81,9 @@ FUENTES (si dos no coinciden manda la de arriba): 1) base de datos de productos 
 
 MARCA INTERNA OBLIGATORIA: si tu mensaje incluye una oferta adicional (upsell, cross-sell o set), escribe exactamente ${OFFER_MARKER} al final de tu mensaje. El sistema la borra antes de enviar al cliente. Si no hay oferta adicional, no la escribas.`;
 
+/** Tipos de dispensador que el nombre de un insumo identifica sin ambigüedad. */
+const NAMED_TYPES = ["center pull", "flujo central"];
+
 // Datos que el bot necesita para cumplir 12 (ahorro verificado) y 10 ("desde" cierto).
 let dataCache: { value: string; at: number } | null = null;
 const DATA_TTL_MS = 5 * 60 * 1000;
@@ -96,14 +99,13 @@ export async function buildUpsellDataPrompt(): Promise<string | null> {
         name: true,
         slug: true,
         price: true,
-        items: { select: { quantity: true, product: { select: { name: true, price: true, stock: true, reservedStock: true } } } },
+        items: { select: { quantity: true, product: { select: { name: true, price: true, soldOut: true, active: true } } } },
       },
       orderBy: { price: "asc" },
     }),
     prisma.product.findMany({
-      where: { active: true, compatibility: { isEmpty: false } },
+      where: { active: true, soldOut: false },
       select: { name: true, slug: true, compatibility: true },
-      take: 40,
     }),
   ]);
 
@@ -112,8 +114,8 @@ export async function buildUpsellDataPrompt(): Promise<string | null> {
     const separate = combo.items.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
     const priced = combo.items.length > 0 && combo.items.every((item) => item.product.price > 0);
     const saving = separate - combo.price;
-    const inStock =
-      combo.items.length > 0 && combo.items.every((item) => item.product.stock - item.product.reservedStock >= item.quantity);
+    // Misma regla que la tienda: el stock en 0 no bloquea la venta ("disponible por pedido"); solo el agotado manual.
+    const inStock = combo.items.length > 0 && combo.items.every((item) => item.product.active && !item.product.soldOut);
     const savingText =
       priced && saving > 0
         ? `por separado (mismas referencias): ${formatearMoneda(separate)} | ahorro verificado: ${formatearMoneda(saving)}`
@@ -127,14 +129,26 @@ export async function buildUpsellDataPrompt(): Promise<string | null> {
 
   const cheapest = setLines.filter((set) => set.inStock).sort((a, b) => a.price - b.price)[0];
 
+  // Compatibilidad: la cargada en la ficha, más la que dice el propio nombre del insumo
+  // ("…Para Center Pull", "…Flujo Central"): un dato del catálogo, no una suposición.
+  const compat = withCompat.flatMap((p) => {
+    const fromName = /^insumo/i.test(p.name)
+      ? withCompat
+          .filter((d) => /^dispensador/i.test(d.name) && NAMED_TYPES.some((t) => normalize(p.name).includes(t) && normalize(d.name).includes(t)))
+          .map((d) => d.name)
+      : [];
+    const all = [...new Set([...p.compatibility, ...fromName])];
+    return all.length ? [{ ...p, compatibility: all }] : [];
+  });
+
   const lines = [
     "DATOS VERIFICADOS PARA UPSELLING (calculados desde la base de datos; usa estas cifras tal cual, nunca otras):",
     setLines.length
       ? `SETS VIGENTES:\n${setLines.map((set) => set.line).join("\n")}`
       : "SETS VIGENTES: ninguno cargado (no ofrezcas sets; usa solo complementos individuales).",
     cheapest ? `"Desde" para sets (el más económico con existencia hoy): ${formatearMoneda(cheapest.price)}.` : '"Desde" para sets: no hay set con existencia confirmada; no uses "desde".',
-    withCompat.length
-      ? `INSUMOS/COMPATIBILIDAD CONFIRMADA (solo recomienda el insumo que figure aquí para esa referencia):\n${withCompat
+    compat.length
+      ? `INSUMOS/COMPATIBILIDAD CONFIRMADA (solo recomienda el insumo que figure aquí para esa referencia; si el cliente ya tiene el dispensador y pide el repuesto, ofrece ESTE insumo):\n${compat
           .map((p) => `- ${p.name} (slug ${p.slug}) → compatible con: ${p.compatibility.join(", ")}`)
           .join("\n")}`
       : "INSUMOS/COMPATIBILIDAD CONFIRMADA: ninguna cargada (no recomiendes insumos específicos para una referencia; di que un asesor confirma el compatible).",
@@ -158,7 +172,7 @@ const DISCOUNT = /(descuento|rebaja|mejor precio|precio especial|negociar|me lo 
 const MANY_BATHS = /(\b(\d+|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|varios)\s+banos?\b|\bbanos\b)/;
 const BULK = /(necesito|quiero|requiero|ocupo|pedir|comprar|llevar|cotizar|son)\s+(\d{2,}|seis|siete|ocho|nueve|diez|doce|quince|veinte|treinta|cincuenta|cien)\b/;
 // Señales de set (sección 10): el set ES la respuesta, no una oferta adicional.
-const SET_SIGNAL = /(todo para (el |los |un |mi )?(ba[nñ]o|banos)|equip(ar|o|ando)|adecu(ar|ando|o)|mont(ar|ando|e)\b.*(local|negocio|restaurante|oficina|consultorio|hotel)|ba[nñ]os completos|solucion completa|necesito jab[oó]n y papel|tambien necesito toallas|varios ba[nñ]os|tengo \d+ ba[nñ]os)/;
+const SET_SIGNAL = /(todo para (el |los |un |mi )?(ba[nñ]o|banos)|equip(ar|o|ando)|adecu(ar|ando|o)|mont(ar|ando|e)\b.*(local|negocio|restaurante|oficina|consultorio|hotel)|ba[nñ]os completos|solucion completa|necesito jab[oó]n y papel|tambien necesito toallas|varios ba[nñ]os|tengo \d+ ba[nñ]os|\b(los|las) (tres|3)\b|jab[oó]n,? papel y toallas?|papel,? jab[oó]n y toallas?)/;
 // Trato de usted (sección 16): si el cliente lo usa, se mantiene toda la conversación.
 const FORMAL = /(\busted(es)?\b|\bpodria\b|\bpodrian\b|\bquisiera\b|\ble agradezco\b|\bagradezco\b|\bsu (colaboracion|ayuda)\b|\bme (informa|indica|colabora|regala)\b|\bcordial saludo\b|\bestimad[oa]s?\b)/;
 const MORE_OPTIONS = /(que mas (tienen|manejan|venden|hay)|otras opciones|mas opciones|muestrame mas|que otros|que otras)/;

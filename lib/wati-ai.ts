@@ -46,9 +46,21 @@ const FORBIDDEN_PHRASES = /sigues interesad|contin[uú]as interesad|quedo atent|
 const REFERENCIA_AMBIGUA_PROMPT =
   "ELECCIÓN DE PRODUCTO: si el cliente responde 'este', 'ese', 'el primero', 'quiero ese' y en la conversación se mostraron o listaron varios productos (fotos o lista), NO asumas que eligió el que tú recomendaste. Si el mensaje trae una cita (\"El cliente respondió citando…\"), el producto elegido es el de la cita. Si no la trae, confirma por nombre cuál quiere antes de pedir cantidad o cotizar. Antes de crear un pedido, el producto, la cantidad y el precio unitario deben coincidir con lo que el cliente eligió.";
 
+// Errores reales del bot (nov-2026): ofreció toallas a quien pidió papel higiénico, rollos que no
+// eran del dispensador del cliente, productos agotados y dispensadores sueltos a quien pidió "los tres".
+const PRODUCT_MATCH_PROMPT = `ELECCIÓN DEL PRODUCTO CORRECTO (obligatorio, antes de nombrar o enlazar cualquier producto):
+- MISMO TIPO QUE PIDIÓ: ofrece solo productos del tipo exacto que el cliente pidió. Papel higiénico, toallas para manos y servilletas son tipos distintos: si pide dispensador de papel higiénico, todas las opciones son dispensadores de papel higiénico (nunca un dispensador de toallas como "otra opción"). Lo mismo con jabón/gel, crema dental, etc. Un tipo distinto solo entra como el único complemento permitido por las reglas de upselling, nombrado como complemento.
+- AGOTADOS: nunca ofrezcas ni enlaces un producto marcado AGOTADO. Si el cliente lo pide, dile que está agotado y ofrece la alternativa disponible más parecida.
+- REPUESTOS: si el cliente dice que ya tiene el dispensador y necesita los rollos, el papel, las toallas o el jabón de recarga, NO le ofrezcas dispensadores: ofrece el insumo compatible con SU dispensador. Si no sabes qué dispensador tiene, pregúntale cuál es (o que mande una foto) antes de recomendar. Para el Dispensador De Toallas Center Pull el repuesto es el "Insumo De Toalla Blanca En Rollo Precortado Para Center Pull"; para el de Papel Higiénico Flujo Central, el "Insumo De Papel Higienico Flujo Central". No confundas rollos de toalla para manos con rollos de papel higiénico.
+- VARIOS FRASCOS: si el cliente pide un dispensador de dos o tres frascos, "3 en 1", o para shampoo, acondicionador y jabón (ducha, hotel, motel, baño de casa), la respuesta son las líneas Racklin y Deco-Klin (categoría Hoteles y Restaurantes), además del Dispensador Antigoteo Doble 800 ml o el de Doble Contenedor 600 ml si piden dos. No digas que no lo manejamos sin revisar esas líneas.
+- VARIOS TIPOS A LA VEZ: si el cliente pide varios tipos juntos ("los tres", jabón + papel + toallas, "todo para el baño"), primero presenta el set que los trae (SETS VIGENTES con existencia), con su precio y lo que incluye, y pregunta si lo prefiere al set o por separado. No los ofrezcas uno a uno como primera respuesta.
+- NO INVENTES FICHA: capacidad, número de frascos, medidas o materiales solo si están en la ficha o descripción del catálogo; si no, describe el producto sin cifras.
+- FOTO DEL CLIENTE: si el cliente manda una foto de su dispensador, identifica el tipo (jabón, papel higiénico, toallas) por la descripción y responde sobre ESE tipo; no le muestres productos de otro tipo.`;
+
 const WATI_CHANNEL_PROMPT = `CANAL WHATSAPP (instrucciones específicas de este canal, tienen prioridad sobre el formato web):
 - El cliente ya está escribiendo por WhatsApp. NO incluyas enlaces wa.me de asesores ni pidas correo electrónico (los enlaces de producto del sitio sí están permitidos, ver abajo).
 - Cuando tengas que escalar algo, indica que un asesor continuará la atención por este mismo chat; no des links.
+- FORMATO WHATSAPP: nada de markdown. Prohibido [texto](url), **doble asterisco** y títulos con #. Los enlaces van como URL sola (https://kliniucolombia.com/producto/<slug>) y la negrita, si hace falta, con un solo *asterisco*. Escribe "agotado" en minúscula, en una frase natural.
 - Aquí no hay tarjetas ni botones: escribe siempre nombre y precio en el texto. Menciona entre 1 y 3 productos por mensaje, sin muros de texto. Usa como máximo 2 emojis por mensaje, varía la redacción entre mensajes y evita repetir la misma frase de cierre.
 - Ignora la instrucción web de "no repetir precios ni URLs": en WhatsApp SÍ debes escribir el precio y puedes incluir el enlace directo del producto https://kliniucolombia.com/producto/<slug> usando el slug exacto del catálogo. El Combo Premium no tiene enlace: descríbelo.
 - FOTOS: el sistema adjunta automáticamente la foto principal de cada producto que enlaces en tu respuesta (máximo 4, sin repetir los ya mostrados) y la galería completa si el cliente pide fotos. Para mostrar 2–4 opciones, enlaza cada producto con su URL; no describas las fotos ni digas que no puedes enviarlas.
@@ -333,6 +345,7 @@ async function runWatiAssistantCore(
     { role: "system" as const, content: commercialConditions },
     { role: "system" as const, content: UPSELLING_INSTRUCTIONS },
     { role: "system" as const, content: REFERENCIA_AMBIGUA_PROMPT },
+    { role: "system" as const, content: PRODUCT_MATCH_PROMPT },
     ...(upsellData ? [{ role: "system" as const, content: upsellData }] : []),
     ...(lessonsPrompt ? [{ role: "system" as const, content: lessonsPrompt }] : []),
     ...(conversationState ? [{ role: "system" as const, content: conversationState }] : []),
@@ -392,9 +405,9 @@ async function runWatiAssistantCore(
 
   const generate = (messages: typeof input) =>
     openai.responses.create({
-      // gpt-4.1-mini: buen tool-calling a bajo costo. Para más precisión en
-      // pruebas, subir a gpt-4.1 con OPENAI_WATI_MODEL.
-      model: process.env.OPENAI_WATI_MODEL ?? "gpt-4.1-mini",
+      // gpt-4.1: el mini se saltaba reglas de catálogo (tipo de producto, agotados, sets).
+      // OPENAI_WATI_MODEL permite volver a uno más barato sin desplegar.
+      model: process.env.OPENAI_WATI_MODEL ?? "gpt-4.1",
       input: messages,
       tools,
       // Temperatura baja: respuestas más estables en precio, políticas y formato.

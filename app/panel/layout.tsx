@@ -7,7 +7,7 @@ import AccountEntryLoading from "@/app/components/account-entry-loading";
 import { NotificationBell } from "@/app/panel/_components/notification-bell";
 import { NotificationToast } from "@/app/panel/_components/notification-toast";
 import { NotificationDetailProvider } from "@/app/panel/_components/notification-detail-modal";
-import { PanelDock } from "@/app/panel/_components/panel-dock";
+import { PanelDock, isImmersive } from "@/app/panel/_components/panel-dock";
 import { ROLE_LABELS } from "@/lib/roles";
 
 export default function PanelLayout({ children }: { children: React.ReactNode }) {
@@ -132,7 +132,7 @@ export default function PanelLayout({ children }: { children: React.ReactNode })
     <NotificationDetailProvider>
     <div className="flex h-screen bg-[#F4F6F8] font-sans">
       {/* ── Content ── */}
-      <div className={`min-h-0 flex-1 overflow-x-hidden overflow-y-auto md:pt-0 ${isHome ? "" : "pb-40"}`}>
+      <div className={`min-h-0 flex-1 overflow-x-hidden overflow-y-auto md:pt-0 ${isHome || isImmersive(pathname) ? "" : "pb-40"}`}>
         {isHome && (
           <header className="flex items-center justify-between border-b-[3px] border-[#27B1B8] bg-white px-4 py-3 text-[#002A2E] sm:px-8">
             <div className="flex items-center gap-3.5">
