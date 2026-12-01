@@ -47,6 +47,7 @@ export default function ControlCalidadPage() {
   const [rows, setRows] = useState<Inspection[]>([]);
   const [perm, setPerm] = useState<Permission>({ canView: true, canCreate: false, canEdit: false, canDelete: false });
   const [canSign, setCanSign] = useState(false);
+  const [canEditSigned, setCanEditSigned] = useState(false);
   const [from, setFrom] = useState(todayBogota(-30));
   const [to, setTo] = useState(todayBogota());
   const [loading, setLoading] = useState(true);
@@ -58,7 +59,7 @@ export default function ControlCalidadPage() {
   const load = useCallback(async () => {
     const r = await fetch("/api/panel/control-calidad");
     if (r.status === 401 || r.status === 403) { router.push("/login"); return; }
-    if (r.ok) { const j = await r.json(); setRows(j.inspections); setPerm(j.permission); setCanSign(j.canSign); }
+    if (r.ok) { const j = await r.json(); setRows(j.inspections); setPerm(j.permission); setCanSign(j.canSign); setCanEditSigned(j.canEditSigned); }
     setLoading(false);
   }, [router]);
   useEffect(() => { const t = window.setTimeout(() => void load(), 0); return () => window.clearTimeout(t); }, [load]);
@@ -168,10 +169,8 @@ export default function ControlCalidadPage() {
                   <td className={td}>
                     <div className="flex gap-0.5">
                       <button aria-label={`Descargar PDF del lote ${r.lotNumber}`} title="Descargar PDF" className="rounded p-1 text-[#0C535B] hover:bg-[#F1F5F9]" onClick={() => setPrintRow(r)}><MdPictureAsPdf size={15} /></button>
-                      {!r.signedAt && (<>
-                        {perm.canEdit && <button aria-label="Editar inspección" className="rounded p-1 text-[#64748B] hover:bg-[#F1F5F9]" onClick={() => setModal({ kind: "form", item: r })}><MdEdit size={15} /></button>}
-                        {perm.canDelete && <button aria-label="Eliminar inspección" className="rounded p-1 text-[#DC2626] hover:bg-[#FEE2E2]" onClick={() => remove(r)}><MdDelete size={15} /></button>}
-                      </>)}
+                      {(r.signedAt ? canEditSigned : perm.canEdit) && <button aria-label="Editar inspección" title="Editar" className="rounded p-1 text-[#64748B] hover:bg-[#F1F5F9]" onClick={() => setModal({ kind: "form", item: r })}><MdEdit size={15} /></button>}
+                      {!r.signedAt && perm.canDelete && <button aria-label="Eliminar inspección" className="rounded p-1 text-[#DC2626] hover:bg-[#FEE2E2]" onClick={() => remove(r)}><MdDelete size={15} /></button>}
                     </div>
                   </td>
                 </tr>
@@ -390,11 +389,12 @@ function InspectionModal({ item, onClose, onDone, onError }: { item?: Inspection
     const body = { ...f, lotQty: lot, sampleSize: sample, nonConforming: nc, checks, lotConforming, attachments };
     const res = item ? await patchReq(`/api/panel/control-calidad/${item.id}`, body) : await post("/api/panel/control-calidad", body);
     setSubmitting(false);
-    if (res.ok) onDone(item ? "Inspección actualizada" : "Inspección registrada — pendiente de firma"); else onError(res.error!);
+    if (res.ok) onDone(item?.signedAt ? "Inspección actualizada — pendiente de firma" : item ? "Inspección actualizada" : "Inspección registrada — pendiente de firma"); else onError(res.error!);
   };
 
   return (
     <Modal wide title={item ? `Inspección — lote ${item.lotNumber}` : "Nueva inspección de producto terminado"} onClose={onClose} footer={<Footer onClose={onClose} onSubmit={submit} submitting={submitting} disabled={invalid} />}>
+      {item?.signedAt && <p role="alert" className="rounded-xl bg-[#FEF3C7] px-3 py-2 text-xs font-bold text-[#B45309]">Este lote ya está firmado. Al guardar se quita la firma y el ingeniero debe firmarlo de nuevo.</p>}
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
         <div><label className={labelCls}>Fecha<Req /></label><input type="date" value={f.inspectedOn} onChange={set("inspectedOn")} className={inputCls} /></div>
         <div className="sm:col-span-2"><label className={labelCls}>Referencia o nombre del producto<Req /></label><input value={f.productRef} onChange={set("productRef")} className={inputCls} /></div>
@@ -527,7 +527,7 @@ function SignModal({ item, onClose, onDone, onError }: { item: Inspection; onClo
   return (
     <Modal title={`Firma de liberación — lote ${item.lotNumber}`} onClose={onClose} footer={<Footer onClose={onClose} onSubmit={submit} submitting={submitting} disabled={!signature} />}>
       <p className="text-sm text-[#1A1A1A]"><b>{item.productRef}</b> · {item.lotQty} piezas · muestra {item.sampleSize} · {item.nonConforming} no conformes · lote {item.lotConforming ? "conforme" : "NO conforme"}</p>
-      <p className="text-xs text-[#64748B]">Registrado por {item.createdBy.fullName} el {fmtDate(item.inspectedOn)}. Una vez firmado no se puede editar ni eliminar.</p>
+      <p className="text-xs text-[#64748B]">Registrado por {item.createdBy.fullName} el {fmtDate(item.inspectedOn)}. Una vez firmado no se puede eliminar; si se corrige, habrá que firmarlo de nuevo.</p>
       <div><label className={labelCls}>Firma<Req /></label><SignaturePad onChange={setSignature} /></div>
       {!signature && <p className="text-xs text-[#94A3B8]">Dibuja la firma para habilitar el botón.</p>}
     </Modal>

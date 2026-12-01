@@ -49,7 +49,8 @@ test("la API valida campos, criterios y acción si el lote no es conforme", asyn
   expect((await post({ ...valid("v"), lotConforming: false })).status()).toBe(400);
 });
 
-test("solo el ingeniero firma; firmado queda bloqueado", async ({ page }) => {
+test("solo el ingeniero firma; corregir un firmado quita la firma", async ({ page }) => {
+  test.setTimeout(120_000); // cuatro sesiones distintas
   await authenticateAs(page, "role = $1", "LIDER_INYECCION");
   const created = await page.request.post("/api/panel/control-calidad", { data: valid("firma") });
   expect(created.status()).toBe(200);
@@ -72,8 +73,35 @@ test("solo el ingeniero firma; firmado queda bloqueado", async ({ page }) => {
   await modal.getByRole("button", { name: "Confirmar" }).click();
   await expect(row.getByRole("img", { name: /Firma de/ })).toBeVisible();
 
-  expect((await page.request.patch(`/api/panel/control-calidad/${id}`, { data: valid("firma") })).status()).toBe(409);
   expect((await page.request.delete(`/api/panel/control-calidad/${id}`)).status()).toBe(409);
+  await expect(row.getByLabel("Eliminar inspección")).toHaveCount(0);
+
+  // Quien no es ingeniero ni superadmin no puede corregir un firmado.
+  await page.context().clearCookies();
+  await authenticateAs(page, "role = $1", "LIDER_INYECCION");
+  await page.goto("/panel/control-calidad");
+  await expect(row.getByRole("img", { name: /Firma de/ })).toBeVisible();
+  await expect(row.getByLabel("Editar inspección")).toHaveCount(0);
+  expect((await page.request.patch(`/api/panel/control-calidad/${id}`, { data: valid("firma") })).status()).toBe(409);
+
+  for (const [where, param] of [["email = $1", SIGNER], ["role = $1", "SUPERADMIN"]]) {
+    await page.context().clearCookies();
+    await authenticateAs(page, where, param);
+    await page.goto("/panel/control-calidad");
+    if (param === "SUPERADMIN") { // volver a firmar para probar con el superadmin
+      const db = pool();
+      await db.query(`UPDATE "QualityInspection" SET "signedAt" = now(), "signatureData" = $2, "signedById" = "createdById" WHERE id = $1`, [id, SIG]);
+      await db.end();
+      await page.reload();
+    }
+    await row.getByLabel("Editar inspección").click();
+    await expect(page.getByText("Al guardar se quita la firma")).toBeVisible();
+    await page.locator("div.fixed input[type=number]").nth(0).fill("60");
+    await page.locator("div.fixed").getByRole("button", { name: "Confirmar" }).click();
+    await expect(page.getByText("Inspección actualizada — pendiente de firma")).toBeVisible();
+    await expect(row.getByRole("img", { name: /Firma de/ })).toHaveCount(0);
+    await expect(row).toContainText("60");
+  }
 });
 
 test("menú de Operaciones muestra Control de calidad", async ({ page }) => {
@@ -158,7 +186,7 @@ test("quien no es el ingeniero ve 'Pendiente de firma' y no puede editar un firm
   expect((await sign({ signatureData: SIG, updatedAt: fresh })).status()).toBe(200);
   expect((await sign({ signatureData: SIG, updatedAt: fresh })).status()).toBe(409);
   await page.goto("/panel/control-calidad");
-  await expect(row.getByLabel("Editar inspección")).toHaveCount(0);
+  await expect(row.getByLabel("Editar inspección")).toHaveCount(1); // el ingeniero puede corregirlo
   await expect(row.getByLabel("Eliminar inspección")).toHaveCount(0);
 });
 

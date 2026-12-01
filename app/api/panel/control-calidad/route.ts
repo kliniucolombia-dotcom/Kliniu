@@ -1,5 +1,5 @@
 import { getEffectivePermission, requirePermission } from "@/lib/permissions";
-import { createInspection, INSPECTION_ERRORS, listInspections, parseInspectionInput, QUALITY_SIGNER_EMAIL } from "@/lib/quality-inspection";
+import { canEditSigned, createInspection, INSPECTION_ERRORS, listInspections, parseInspectionInput, QUALITY_SIGNER_EMAIL } from "@/lib/quality-inspection";
 
 export async function GET() {
   const access = await requirePermission("MODULE_CONTROL_CALIDAD", "view");
@@ -8,6 +8,7 @@ export async function GET() {
     inspections: await listInspections(),
     permission: await getEffectivePermission(access.user, "MODULE_CONTROL_CALIDAD"),
     canSign: access.user.email === QUALITY_SIGNER_EMAIL,
+    canEditSigned: canEditSigned(access.user),
   });
 }
 

@@ -2,9 +2,14 @@ import { prisma } from "@/lib/prisma";
 import { parseBogotaDate } from "@/lib/logistics";
 import { isRecord } from "@/lib/operations-validation";
 import { normalizeAttachments } from "@/lib/maintenance-upload";
+import { isSuperAdmin } from "@/lib/roles";
 
 /** Único firmante de la liberación: Cristian Beltrán (ingeniero / jefe de operaciones). */
 export const QUALITY_SIGNER_EMAIL = "jefeoperaciones@kliniu.com";
+
+/** Un lote firmado solo lo corrigen el ingeniero y los superadministradores. */
+export const canEditSigned = (user: Parameters<typeof isSuperAdmin>[0] & { email: string }) =>
+  user.email === QUALITY_SIGNER_EMAIL || isSuperAdmin(user);
 
 /** Criterios del formato en papel, en el mismo orden. */
 export const INSPECTION_CHECKS = [
@@ -58,7 +63,7 @@ export const INSPECTION_ERRORS: Record<string, string> = {
   MISSING_CHECK: "Marca C, N o N/A en todos los criterios",
   MISSING_ACTION: "Si el lote no es conforme, describe la acción sobre el producto no conforme",
   INVALID_SIGNATURE: "Dibuja la firma antes de liberar",
-  ALREADY_SIGNED: "El lote ya está firmado y no se puede modificar",
+  ALREADY_SIGNED: "El lote ya está firmado: solo el ingeniero o un superadministrador pueden corregirlo, y no se puede eliminar",
   STALE: "El registro cambió mientras lo revisabas. Vuelve a abrirlo y firma de nuevo",
   NOT_SIGNER: "Solo el ingeniero puede firmar la liberación",
 };
@@ -72,8 +77,9 @@ export const listInspections = () => db().qualityInspection.findMany({ orderBy: 
 export const getInspection = (id: string) => db().qualityInspection.findUnique({ where: { id } });
 export const createInspection = (data: ReturnType<typeof parseInspectionInput>, createdById: string) =>
   db().qualityInspection.create({ data: { ...data, createdById }, include });
-export const updateInspection = (id: string, data: ReturnType<typeof parseInspectionInput>) =>
-  db().qualityInspection.update({ where: { id, signedAt: null }, data, include });
+/** `signedAt` es el estado que se leyó: si cambió entre tanto no matchea (P2025). Editar siempre quita la firma. */
+export const updateInspection = (id: string, data: ReturnType<typeof parseInspectionInput>, signedAt: Date | null) =>
+  db().qualityInspection.update({ where: { id, signedAt }, data: { ...data, signatureData: null, signedById: null, signedAt: null }, include });
 export const deleteInspection = (id: string) => db().qualityInspection.delete({ where: { id, signedAt: null } });
 
 /** Firma solo la versión que el ingeniero vio: si alguien editó el lote después, no matchea (P2025 → STALE). */
