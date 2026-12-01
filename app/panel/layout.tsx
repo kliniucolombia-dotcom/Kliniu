@@ -56,12 +56,12 @@ export default function PanelLayout({ children }: { children: React.ReactNode })
       .catch(() => setVisibleModules(new Set()));
   }, []);
 
-  // Vista clásica: el inicio es el tablero comercial, como antes (quien no lo ve se queda en los módulos).
+  // Vista clásica: sin tarjetas de departamentos. El inicio es el tablero comercial o, sin ese permiso, el resumen propio.
   useEffect(() => {
-    if (classic && pathname === "/panel" && visibleModules?.has("MODULE_DASHBOARD") && !window.location.search) {
-      router.replace("/panel/tablero");
+    if (classic && isHome && visibleModules) {
+      router.replace(visibleModules.has("MODULE_DASHBOARD") ? "/panel/tablero" : "/panel/resumen");
     }
-  }, [classic, pathname, visibleModules, router]);
+  }, [classic, isHome, visibleModules, router]);
 
   const [loggingOut, setLoggingOut] = useState(false);
   const confirm = useConfirm();
@@ -197,7 +197,7 @@ export default function PanelLayout({ children }: { children: React.ReactNode })
             </div>
           </header>
         )}
-        <ConfirmProvider>{children}</ConfirmProvider>
+        <ConfirmProvider>{classic && isHome ? null : children}</ConfirmProvider>
       </div>
       {!classic && (
         <Suspense fallback={null}>

@@ -28,7 +28,7 @@ export function PanelSidebar({
   const [closedGroups, setClosedGroups] = useState<Record<string, boolean>>({});
   const [search, setSearch] = useState("");
 
-  const matches = (href: string) => pathname === href || (href !== "/panel" && pathname.startsWith(`${href}/`));
+  const matches = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
   const canSee = (c: NavChild) =>
     c.superAdminOnly ? isSuperAdmin : c.anyModule ? c.anyModule.some((m) => visibleModules?.has(m)) : !!visibleModules?.has(c.module);
   const q = search.trim().toLowerCase();
@@ -38,8 +38,8 @@ export function PanelSidebar({
     if (!item.children) {
       if (!item.label.toLowerCase().includes(q)) return [];
       const allowed = !!item.module && visibleModules.has(item.module);
-      // En esta vista "Inicio" es el tablero comercial; sin ese permiso, el inicio de módulos.
-      if (item.key === "inicio") return [{ ...item, href: allowed ? "/panel/tablero" : "/panel" }];
+      // En esta vista "Inicio" es el tablero comercial; sin ese permiso, el resumen propio.
+      if (item.key === "inicio") return [{ ...item, href: allowed ? "/panel/tablero" : "/panel/resumen" }];
       return allowed ? [item] : [];
     }
     let children = item.children.filter(canSee);
