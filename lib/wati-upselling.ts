@@ -227,7 +227,7 @@ export function buildUpsellTurnDirective(input: {
   const reasons: string[] = [];
 
   const setSignal = SET_SIGNAL.test(text);
-  if (input.historyLength === 0 && !setSignal) reasons.push("es tu primera respuesta (resuelve lo que preguntó y haz una pregunta para entender el uso)");
+  if (input.historyLength === 0 && !setSignal) reasons.push("es tu primera respuesta (resuelve lo que preguntó y haz una pregunta: si mostraste varias referencias, cuál le interesa; si no, para qué uso es)");
   if (CLAIM.test(text)) reasons.push("hay un reclamo, garantía, devolución o pedido demorado/estado de pedido: resuélvelo primero, sin emojis, y escala si corresponde");
   if (HURRY_OR_ANGRY.test(text)) reasons.push("el cliente está molesto o tiene afán");
   if (CLOSING.test(text)) reasons.push("el cliente está listo para cerrar: deja de vender y procesa el pedido (pide los datos de entrega que falten)");

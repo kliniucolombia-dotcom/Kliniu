@@ -8,7 +8,9 @@ export function isInstitutionalQuoteRequest(message: string): boolean {
 
   const wantsQuote = /(cotiz|presupuest|precio)/.test(normalized);
   const product = /dispensador/.test(normalized);
-  return wantsQuote && product;
+  // Si ya dice de qué (jabón, papel, toallas…) no es genérico: la IA muestra las opciones de ese tipo.
+  const namesType = /(jabon|gel\b|alcohol|liquido|espuma|shampoo|champu|papel|higienico|toalla|servilleta|crema dental)/.test(normalized);
+  return wantsQuote && product && !namesType;
 }
 
 export function institutionalQuoteReply(firstName?: string | null, formal = false) {

@@ -27,6 +27,14 @@ const cases: Case[] = [
     checks: [["da un precio", (r) => /\$\s?\d/.test(r)], ["se presenta", (r) => /Gabriel/.test(r)]],
   },
   {
+    name: "precio de un tipo con varias referencias: muestra opciones y pregunta cuál",
+    message: "hola, precio del dispensador de jabón",
+    checks: [
+      ["al menos 2 referencias enlazadas", (r) => new Set(r.match(/\/producto\/[a-z0-9-]+/g)).size >= 2],
+      ["pregunta cuál", (r) => /cu[aá]l/i.test(r)],
+    ],
+  },
+  {
     name: "precio directo",
     history: [
       { role: "user", content: "hola" },

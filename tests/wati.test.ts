@@ -28,6 +28,7 @@ test("isInstitutionalQuoteRequest detecta el lead de campaña B2B", () => {
   assert.equal(isInstitutionalQuoteRequest("Quiero cotizar los dispensadores que fabrican e importan."), true);
   assert.equal(isInstitutionalQuoteRequest("precio de dispensadores al por mayor"), true);
   assert.equal(isInstitutionalQuoteRequest("Quiero información de dispensadores de papel"), false);
+  assert.equal(isInstitutionalQuoteRequest("hola, precio del dispensador de jabón"), false);
   assert.equal(isInstitutionalQuoteRequest("Q precio tiene"), false);
   assert.equal(isInstitutionalQuoteRequest("Hola"), false);
 });
