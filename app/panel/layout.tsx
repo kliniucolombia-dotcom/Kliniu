@@ -1,18 +1,24 @@
 "use client";
 import { Suspense, useState, useEffect, useRef } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { MdViewSidebar } from "react-icons/md";
 import { ConfirmProvider, useConfirm } from "@/app/components/confirm-dialog";
 import AccountEntryLoading from "@/app/components/account-entry-loading";
 import { NotificationBell } from "@/app/panel/_components/notification-bell";
 import { NotificationToast } from "@/app/panel/_components/notification-toast";
 import { NotificationDetailProvider } from "@/app/panel/_components/notification-detail-modal";
 import { PanelDock, isImmersive } from "@/app/panel/_components/panel-dock";
+import { PanelSidebar } from "@/app/panel/_components/panel-sidebar";
+import { setPanelView, usePanelView } from "@/app/panel/_components/panel-view";
 import { ROLE_LABELS } from "@/lib/roles";
 
 export default function PanelLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const isHome = pathname === "/panel";
+  const router = useRouter();
+  const view = usePanelView();
+  const classic = view === "sidebar";
   const [visibleModules, setVisibleModules] = useState<Set<string> | null>(null);
   const [isSuperAdmin, setIsSuperAdmin] = useState(false);
   const [userInfo, setUserInfo] = useState<{ fullName: string; email: string; avatarUrl: string | null; role: string } | null>(null);
@@ -49,6 +55,13 @@ export default function PanelLayout({ children }: { children: React.ReactNode })
       })
       .catch(() => setVisibleModules(new Set()));
   }, []);
+
+  // Vista clásica: el inicio es el tablero comercial, como antes (quien no lo ve se queda en los módulos).
+  useEffect(() => {
+    if (classic && pathname === "/panel" && visibleModules?.has("MODULE_DASHBOARD") && !window.location.search) {
+      router.replace("/panel/tablero");
+    }
+  }, [classic, pathname, visibleModules, router]);
 
   const [loggingOut, setLoggingOut] = useState(false);
   const confirm = useConfirm();
@@ -131,9 +144,23 @@ export default function PanelLayout({ children }: { children: React.ReactNode })
   return (
     <NotificationDetailProvider>
     <div className="flex h-screen bg-[#F4F6F8] font-sans">
+      {classic && (
+        <PanelSidebar
+          visibleModules={visibleModules}
+          isSuperAdmin={isSuperAdmin}
+          user={userInfo}
+          onProfile={openProfileModal}
+          onLogout={logout}
+          loggingOut={loggingOut}
+          onSwitchView={() => {
+            setPanelView("dock");
+            router.push("/panel");
+          }}
+        />
+      )}
       {/* ── Content ── */}
-      <div className={`min-h-0 flex-1 overflow-x-hidden overflow-y-auto md:pt-0 ${isHome || isImmersive(pathname) ? "" : "pb-40"}`}>
-        {isHome && (
+      <div className={`min-h-0 flex-1 overflow-x-hidden overflow-y-auto md:pt-0 ${classic ? "pt-14" : isHome || isImmersive(pathname) ? "" : "pb-40"}`}>
+        {isHome && !classic && (
           <header className="flex items-center justify-between border-b-[3px] border-[#27B1B8] bg-white px-4 py-3 text-[#002A2E] sm:px-8">
             <div className="flex items-center gap-3.5">
               <Link href="/" aria-label="Ir a la tienda Kliniu" title="Ir a la tienda" className="rounded-lg outline-none transition-opacity hover:opacity-80 focus-visible:ring-2 focus-visible:ring-[#27B1B8]">
@@ -151,6 +178,16 @@ export default function PanelLayout({ children }: { children: React.ReactNode })
               )}
               <NotificationBell />
               <button
+                type="button"
+                onClick={() => setPanelView("sidebar")}
+                aria-label="Cambiar a la vista de menú lateral"
+                title="Vista de menú lateral"
+                className="flex items-center gap-1.5 rounded-[10px] border border-[#002A2E]/30 px-3 py-2 text-[13px] font-semibold text-[#002A2E] transition-colors hover:bg-[#F4F6F8]"
+              >
+                <MdViewSidebar size={18} />
+                <span className="hidden sm:inline">Menú lateral</span>
+              </button>
+              <button
                 onClick={logout}
                 disabled={loggingOut}
                 className="rounded-[10px] border border-[#002A2E]/30 px-3.5 py-2 text-[13px] font-semibold text-[#002A2E] transition-colors hover:bg-[#F4F6F8] disabled:opacity-60"
@@ -162,21 +199,23 @@ export default function PanelLayout({ children }: { children: React.ReactNode })
         )}
         <ConfirmProvider>{children}</ConfirmProvider>
       </div>
-      <Suspense fallback={null}>
-        <PanelDock
-          visibleModules={visibleModules}
-          isSuperAdmin={isSuperAdmin}
-          user={userInfo}
-          onProfile={openProfileModal}
-          onLogout={logout}
-          loggingOut={loggingOut}
-        />
-      </Suspense>
+      {!classic && (
+        <Suspense fallback={null}>
+          <PanelDock
+            visibleModules={visibleModules}
+            isSuperAdmin={isSuperAdmin}
+            user={userInfo}
+            onProfile={openProfileModal}
+            onLogout={logout}
+            loggingOut={loggingOut}
+          />
+        </Suspense>
+      )}
 
       {/* ── Profile Modal ── */}
       {showProfileModal && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 p-4" onClick={() => setShowProfileModal(false)}>
-          <div className="w-full max-w-md rounded-2xl bg-white shadow-xl" onClick={(e) => e.stopPropagation()}>
+          <div className="max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto rounded-2xl bg-white shadow-xl" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between border-b border-[#E2E8F0] px-5 py-4">
               <h3 className="text-sm font-bold text-[#1A1A1A]">Editar perfil</h3>
               <button onClick={() => setShowProfileModal(false)} className="text-[#94A3B8] hover:text-[#1A1A1A] text-lg leading-none">&times;</button>
@@ -200,6 +239,24 @@ export default function PanelLayout({ children }: { children: React.ReactNode })
                   <p className="text-[10px] text-[#94A3B8]">JPG, PNG o WEBP. Max 10 MB.</p>
                 </div>
               </div>
+
+              {/* Vista del panel: se aplica al instante */}
+              <fieldset>
+                <legend className="mb-1 block text-xs font-medium text-[#64748B]">Vista del panel</legend>
+                <div className="grid grid-cols-2 gap-2">
+                  {([["dock", "Barra inferior"], ["sidebar", "Menú lateral"]] as const).map(([value, label]) => (
+                    <button
+                      key={value}
+                      type="button"
+                      aria-pressed={view === value}
+                      onClick={() => setPanelView(value)}
+                      className={`rounded-lg border px-3 py-2 text-xs font-semibold transition-colors ${view === value ? "border-[#27B1B8] bg-[#E8FAFB] text-[#0C535B]" : "border-[#E2E8F0] text-[#64748B] hover:bg-[#F8FAFC]"}`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
 
               {/* Nombre */}
               <div>
