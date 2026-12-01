@@ -95,38 +95,6 @@ export async function requireAnyPermission(
   return { ok: false, status: 403 };
 }
 
-// Módulo → ruta del panel, en orden de prioridad para decidir a dónde aterriza
-// un usuario según lo que sí puede ver. Evita el loop de redirect que ocurre
-// si se manda a alguien a una ruta fija (ej. /panel) sin permiso para verla.
-const PANEL_LANDING_ROUTES: Array<{ module: PanelModule; path: string }> = [
-  { module: "MODULE_DASHBOARD", path: "/panel" },
-  { module: "MODULE_PEDIDOS", path: "/panel/pedidos" },
-  { module: "MODULE_WHATSAPP", path: "/panel/whatsapp" },
-  { module: "MODULE_PRODUCTOS", path: "/panel/productos" },
-  { module: "MODULE_OUTLET", path: "/panel/outlet" },
-  { module: "MODULE_BODEGAS", path: "/panel/bodegas" },
-  { module: "MODULE_BANNERS", path: "/panel/banners" },
-  { module: "MODULE_COMBOS", path: "/panel/combos" },
-  { module: "MODULE_MIS_COMBOS", path: "/panel/mis-combos" },
-  { module: "MODULE_METRICAS", path: "/panel/metricas" },
-  { module: "MODULE_CAMPANAS", path: "/panel/campanas" },
-  { module: "MODULE_COSTOS", path: "/panel/costos" },
-  { module: "MODULE_CALCULADORA_PRECIO", path: "/panel/calculadora-precio" },
-  { module: "MODULE_COTIZACIONES", path: "/panel/cotizaciones" },
-  { module: "MODULE_PRODUCCION", path: "/panel/produccion" },
-  { module: "MODULE_ENSAMBLE", path: "/panel/ensamble" },
-  { module: "MODULE_ODOO", path: "/panel/odoo" },
-  { module: "MODULE_USUARIOS", path: "/panel/usuarios" },
-  { module: "MODULE_MATERIAL", path: "/panel/material-comercial" },
-  { module: "MODULE_LOGISTICA", path: "/panel/logistica" },
-  { module: "MODULE_MANTENIMIENTO", path: "/panel/mantenimiento" },
-  { module: "MODULE_RRHH", path: "/panel/rrhh" },
-  { module: "MODULE_TICKETS", path: "/panel/tickets" },
-  { module: "MODULE_TAREAS", path: "/panel/tareas" },
-  { module: "MODULE_CALIDAD", path: "/panel/calidad" },
-  { module: "MODULE_CONTROL_CALIDAD", path: "/panel/control-calidad" },
-];
-
 export const PANEL_NO_ACCESS_PATH = "/panel/sin-acceso";
 
 export async function getPanelLandingPath(user: PublicUser): Promise<string> {
@@ -137,11 +105,9 @@ export async function getPanelLandingPath(user: PublicUser): Promise<string> {
   if (user.role === "BODEGA") return "/panel/bodegas";
   if (user.role === "OPERARIO") return "/panel/ensamble";
 
+  // El inicio (/panel) es de todos: cada quien ve ahí solo los módulos que tiene permitidos.
   const perms = await getEffectivePermissions(user);
-  for (const { module, path } of PANEL_LANDING_ROUTES) {
-    if (perms[module]?.canView) return path;
-  }
-  return PANEL_NO_ACCESS_PATH;
+  return Object.values(perms).some((p) => p.canView) ? "/panel" : PANEL_NO_ACCESS_PATH;
 }
 
 // Igual que requirePermission, pero en vez de siempre mandar a /login cuando

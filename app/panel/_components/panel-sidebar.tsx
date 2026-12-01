@@ -28,17 +28,19 @@ export function PanelSidebar({
   const [closedGroups, setClosedGroups] = useState<Record<string, boolean>>({});
   const [search, setSearch] = useState("");
 
-  const matches = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
+  const matches = (href: string) => pathname === href || (href !== "/panel" && pathname.startsWith(`${href}/`));
   const canSee = (c: NavChild) =>
     c.superAdminOnly ? isSuperAdmin : c.anyModule ? c.anyModule.some((m) => visibleModules?.has(m)) : !!visibleModules?.has(c.module);
   const q = search.trim().toLowerCase();
 
   const items: NavItem[] = NAV.flatMap((item) => {
     if (!visibleModules) return [];
-    // En esta vista "Inicio" es el tablero comercial, como antes.
     if (!item.children) {
-      const shown = item.key === "inicio" ? { ...item, href: "/panel/tablero" } : item;
-      return item.module && visibleModules.has(item.module) && shown.label.toLowerCase().includes(q) ? [shown] : [];
+      if (!item.label.toLowerCase().includes(q)) return [];
+      const allowed = !!item.module && visibleModules.has(item.module);
+      // En esta vista "Inicio" es el tablero comercial; sin ese permiso, el inicio de módulos.
+      if (item.key === "inicio") return [{ ...item, href: allowed ? "/panel/tablero" : "/panel" }];
+      return allowed ? [item] : [];
     }
     let children = item.children.filter(canSee);
     if (q && !item.label.toLowerCase().includes(q)) children = children.filter((c) => c.label.toLowerCase().includes(q));

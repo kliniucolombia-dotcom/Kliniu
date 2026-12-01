@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { requirePermissionWithFallback, getEffectivePermissions } from "@/lib/permissions";
+import { requireActiveUser, getEffectivePermissions, PANEL_NO_ACCESS_PATH } from "@/lib/permissions";
 import { isSuperAdmin } from "@/lib/roles";
 import { prisma } from "@/lib/prisma";
 import { NOT_SYSTEM_EMPLOYEE } from "@/lib/tickets";
@@ -70,13 +70,14 @@ async function loadKpis(view: string, can: (m: string) => boolean) {
 
 export default async function PanelHome({ searchParams }: { searchParams: Promise<{ s?: string }> }) {
   const { s: sectionKey } = await searchParams;
-  const access = await requirePermissionWithFallback("MODULE_DASHBOARD", "view");
-  if (!access.ok) redirect(access.redirectTo);
+  const access = await requireActiveUser();
+  if (!access.ok) redirect("/login");
   const { user } = access;
 
   const perms = await getEffectivePermissions(user);
   const superAdmin = isSuperAdmin(user);
   const can = (m: string) => superAdmin || !!perms[m as keyof typeof perms]?.canView;
+  if (!superAdmin && !Object.values(perms).some((p) => p.canView)) redirect(PANEL_NO_ACCESS_PATH);
   const canSee = (c: NavChild) =>
     c.superAdminOnly ? superAdmin : c.anyModule ? c.anyModule.some(can) : can(c.module);
 
@@ -132,7 +133,8 @@ export default async function PanelHome({ searchParams }: { searchParams: Promis
     .toUpperCase();
   const firstName = user.fullName.split(" ")[0];
 
-  const chips = await loadKpis(view, can);
+  // Las cifras son de toda la empresa: solo para quien tiene el Dashboard.
+  const chips = can("MODULE_DASHBOARD") ? await loadKpis(view, can) : [];
 
   return (
     // Inicio (pocos ítems) va centrado; dentro de un departamento, alineado a la izquierda como una lista.
