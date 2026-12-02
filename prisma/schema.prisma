@@ -2478,3 +2478,21 @@ model QualityInspection {
 
   @@index([inspectedOn])
 }
+
+/// KPI Bodega y Despachos (formato KL-P-F19): un registro por día.
+model DispatchKpi {
+  id              String    @id @default(cuid())
+  /// YYYY-MM-DD (día civil Bogotá)
+  day             String    @unique
+  pendingPrevious Int
+  received        Int?
+  dispatched      Int?
+  /// [{ errors: number|null, cause: string, notes: string }]
+  lines           Json      @default("[]")
+  createdByName   String
+  signatureData   String?
+  signedByName    String?
+  signedAt        DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+}

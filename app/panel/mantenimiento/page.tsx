@@ -3,10 +3,11 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   MdAdd, MdBuild, MdPrecisionManufacturing, MdInventory, MdRequestQuote, MdAssignment,
-  MdPlayArrow, MdCheckCircle, MdCancel, MdHistory, MdWarningAmber, MdTimerOff, MdRemove, MdEdit, MdVisibility, MdAttachFile,
+  MdPlayArrow, MdCheckCircle, MdCancel, MdHistory, MdWarningAmber, MdTimerOff, MdRemove, MdEdit, MdVisibility, MdAttachFile, MdPictureAsPdf,
 } from "react-icons/md";
 import { SimpleSelect } from "../_components/simple-select";
 import { SignaturePad } from "./signature-pad";
+import { MantenimientoReport, printMantenimiento } from "./report";
 import { useRealtimeRefresh } from "@/lib/hooks/use-realtime-refresh";
 import {
   COP, fmtDate, fmtDateTime, todayBogota, inputCls, labelCls, btnPrimary, btnGhost,
@@ -235,8 +236,28 @@ export default function MantenimientoPanel() {
           <h1 className="mt-1 text-2xl font-black text-[#1A1A1A]">Mantenimiento</h1>
           <p className="mt-1 text-sm text-[#64748B]">Equipos, moldes e infraestructura: preventivo, correctivo, repuestos, cotizaciones e informe semanal.</p>
         </div>
-        <DateRange from={from} to={to} onFrom={setFrom} onTo={setTo} />
+        <div className="flex flex-wrap items-end gap-2">
+          <DateRange from={from} to={to} onFrom={setFrom} onTo={setTo} />
+          <button className={btnPrimary} onClick={() => void printMantenimiento()} disabled={!data?.orders.length}><MdPictureAsPdf size={16} />Descargar PDF</button>
+        </div>
       </div>
+
+      {data && (
+        <MantenimientoReport
+          from={from} to={to}
+          orders={data.orders.map((o) => ({
+            ...o, type: o.type === "PREVENTIVE" ? "Preventivo" : "Correctivo", priority: PRIORITY[o.priority].label, status: ORDER_STATUS[o.status].label,
+            downtime: o.downtimeMinutes != null ? fmtMinutes(o.downtimeMinutes) : "—",
+          }))}
+          kpis={[
+            ["Órdenes en el reporte", String(data.orders.length)],
+            ["Órdenes abiertas", String(data.kpis.openOrders)],
+            ["Completadas en el período", String(data.kpis.completed)],
+            ["Tiempo muerto del período", fmtMinutes(data.kpis.downtimeMinutes)],
+            ["Equipos no operativos", String(data.kpis.equipmentDown)],
+          ]}
+        />
+      )}
 
       {alert && (
         <div className={`mb-4 rounded-xl px-3 py-2 text-xs font-semibold ${alert.type === "ok" ? "bg-[#DCFCE7] text-[#16A34A]" : "bg-[#FEE2E2] text-[#DC2626]"}`}>{alert.msg}</div>

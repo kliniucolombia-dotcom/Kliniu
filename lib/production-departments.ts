@@ -83,7 +83,7 @@ export const DOC_DEPARTMENTS: DocDepartment[] = [
     description: "Administrar el inventario y garantizar su disponibilidad, conservación y trazabilidad.",
     members: [
       { name: "Cristian Beltrán", title: "Líder", email: "jefeoperaciones@kliniu.com", kind: "holder" },
-      { name: "Esteban Arcila", title: "Respaldo", email: "despacho@kliniu.com", kind: "backup" },
+      { name: "Esteban Arcila", title: "Respaldo", email: "esteban.arcila@kliniu.com", kind: "backup" },
     ],
   },
   {
@@ -94,7 +94,7 @@ export const DOC_DEPARTMENTS: DocDepartment[] = [
       "Administrar el inventario de producto inyectado destinado al ensamble, garantizando su disponibilidad, conservación y trazabilidad.",
     members: [
       { name: "Wilmar Pulido", title: "Encargado", email: "bodegaensamble@kliniu.com", kind: "holder" },
-      { name: "Esteban Arcila", title: "Respaldo", email: "despacho@kliniu.com", kind: "backup" },
+      { name: "Esteban Arcila", title: "Respaldo", email: "esteban.arcila@kliniu.com", kind: "backup" },
     ],
   },
   {
@@ -103,7 +103,7 @@ export const DOC_DEPARTMENTS: DocDepartment[] = [
     area: "ALMACENAMIENTO",
     description: "Garantizar la disponibilidad y despacho oportuno del producto terminado.",
     members: [
-      { name: "Esteban Arcila", title: "Encargado", email: "despacho@kliniu.com", kind: "holder" },
+      { name: "Esteban Arcila", title: "Encargado", email: "esteban.arcila@kliniu.com", kind: "holder" },
       { name: "Wilmar Pulido", title: "Respaldo", email: "bodegaensamble@kliniu.com", kind: "backup" },
     ],
   },

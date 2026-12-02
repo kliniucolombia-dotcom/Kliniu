@@ -12,7 +12,7 @@ const USERS: Array<{ fullName: string; email: string; role: UserRole; department
   { fullName: "Daniela Martínez", email: "logistica@kliniu.com", role: "LOGISTICA", department: "Logística" },
   { fullName: "Helver Díaz", email: "ensamble@kliniu.com", role: "LIDER_ENSAMBLE", department: "Ensamble" },
   { fullName: "Wilmar Pulido", email: "bodegaensamble@kliniu.com", role: "BODEGA", department: "Ensamble" },
-  { fullName: "Esteban Arcila", email: "despacho@kliniu.com", role: "BODEGA", department: "Despachos" },
+  { fullName: "Esteban Arcila", email: "esteban.arcila@kliniu.com", role: "BODEGA", department: "Despachos" },
   { fullName: "Julian Pintor", email: "inyeccion@kliniu.com", role: "LIDER_INYECCION", department: "Inyección" },
   { fullName: "Kevin Pedraza", email: "bodegainyeccion@kliniu.com", role: "BODEGA", department: "Inyección" },
   { fullName: "Jairo Aldana", email: "bodegainyeccion.respaldo@kliniu.com", role: "BODEGA", department: "Inyección" },

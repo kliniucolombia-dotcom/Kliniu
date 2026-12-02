@@ -5,12 +5,12 @@ import { PrismaClient } from "../generated/prisma/client.ts";
 const BACKUPS: Array<[string, string]> = [
   ["logistica@kliniu.com", "andrea.herrera16@kliniu-test.com"],
   ["ensamble@kliniu.com", "jefeoperaciones@kliniu.com"],
-  ["jefeoperaciones@kliniu.com", "despacho@kliniu.com"],
+  ["jefeoperaciones@kliniu.com", "esteban.arcila@kliniu.com"],
   ["inyeccion@kliniu.com", "bodegainyeccion@kliniu.com"],
   ["mantenimiento@kliniu.com", "mantenimiento.respaldo@kliniu.com"],
   ["bodegainyeccion@kliniu.com", "bodegainyeccion.respaldo@kliniu.com"],
-  ["bodegaensamble@kliniu.com", "despacho@kliniu.com"],
-  ["despacho@kliniu.com", "bodegaensamble@kliniu.com"],
+  ["bodegaensamble@kliniu.com", "esteban.arcila@kliniu.com"],
+  ["esteban.arcila@kliniu.com", "bodegaensamble@kliniu.com"],
 ];
 
 async function main() {
