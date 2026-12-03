@@ -123,6 +123,7 @@ export async function createPlannerTask(input: {
   attachments?: unknown;
   assigneeIds?: unknown;
   createdById: string;
+  meetingId?: string;
 }) {
   const db = requirePrisma();
   const last = await db.plannerTask.findFirst({ where: { status: "PENDING" }, orderBy: { position: "desc" }, select: { position: true } });
@@ -136,6 +137,7 @@ export async function createPlannerTask(input: {
       checklist: normalizeChecklist(input.checklist) as unknown as Prisma.InputJsonValue,
       attachments: normalizeAttachments(input.attachments) as unknown as Prisma.InputJsonValue,
       createdById: input.createdById,
+      meetingId: input.meetingId ?? null,
       position: (last?.position ?? -1) + 1,
       assignees: { create: await assigneesConnect(normalizeAssigneeIds(input.assigneeIds)) },
     },

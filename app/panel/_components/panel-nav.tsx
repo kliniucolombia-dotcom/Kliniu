@@ -5,7 +5,7 @@ import {
   MdApartment, MdAccessTime, MdBeachAccess, MdRemoveCircleOutline, MdSwapHoriz, MdHandshake,
   MdCreditCard, MdHelpOutline, MdGroup, MdWarehouse, MdArticle, MdSmartToy, MdShoppingCart,
   MdInventory, MdExtension, MdConfirmationNumber, MdChat, MdVideocam, MdFolder,
-  MdLocalShipping, MdBuild, MdCalendarMonth, MdChecklist, MdPublic, MdHistory, MdFactCheck,
+  MdLocalShipping, MdBuild, MdCalendarMonth, MdChecklist, MdPublic, MdHistory, MdFactCheck, MdGroups, MdAddCircleOutline, MdViewList,
 } from "react-icons/md";
 
 export type NavChild = {
@@ -150,6 +150,19 @@ export const NAV: NavItem[] = [
     ],
   },
   { key: "tareas", href: "/panel/tareas", label: "Tareas", icon: <MdChecklist size={18} />, module: "MODULE_TAREAS", tool: true },
+  {
+    key: "reuniones",
+    href: "/panel/reuniones",
+    label: "Reuniones",
+    icon: <MdGroups size={18} />,
+    tool: true,
+    children: [
+      // Quien no tiene el módulo igual ve las reuniones donde participa (las tareas acordadas le llegan por Tareas).
+      { href: "/panel/reuniones", label: "Reuniones", module: "MODULE_REUNIONES", anyModule: ["MODULE_REUNIONES", "MODULE_TAREAS"], icon: <MdViewList size={17} /> },
+      { href: "/panel/reuniones/nueva", label: "Nueva reunión", module: "MODULE_REUNIONES", icon: <MdAddCircleOutline size={17} /> },
+      { href: "/panel/reuniones/plantillas", label: "Plantillas", module: "MODULE_REUNIONES", icon: <MdDescription size={17} /> },
+    ],
+  },
   { key: "tickets", href: "/panel/tickets", label: "Solicitudes", icon: <MdConfirmationNumber size={18} />, module: "MODULE_TICKETS", tool: true },
   { key: "notificaciones", href: "/panel/notificaciones", label: "Notificaciones", icon: <MdNotificationsNone size={18} />, module: "MODULE_DASHBOARD", tool: true },
 ];

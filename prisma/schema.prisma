@@ -122,6 +122,11 @@ model User {
   qualityCases             QualityCase[]      @relation("QualityCaseCreator")
   qualityInspections       QualityInspection[] @relation("QualityInspectionCreator")
   qualityInspectionsSigned QualityInspection[] @relation("QualityInspectionSigner")
+  meetingsCreated          Meeting[]            @relation("MeetingCreator")
+  meetingsApproved         Meeting[]            @relation("MeetingApprover")
+  meetingParticipations    MeetingParticipant[]
+  meetingDocuments         MeetingDocument[]
+  meetingSignatures        MeetingSignature[]
   productionOrdersCreated  ProductionOrder[]  @relation("ProductionOrderCreatedBy")
   productionOrdersApproved ProductionOrder[]  @relation("ProductionOrderApprovedBy")
   employee                 Employee?
@@ -634,6 +639,7 @@ enum PanelModule {
   MODULE_TAREAS
   MODULE_CALIDAD
   MODULE_CONTROL_CALIDAD
+  MODULE_REUNIONES
 }
 
 enum BannerType {
@@ -2203,8 +2209,12 @@ model PlannerTask {
   createdBy   User             @relation("PlannerTaskCreatedBy", fields: [createdById], references: [id])
   assignees   PlannerTaskAssignee[]
   comments    PlannerComment[]
+  /// Reunión donde se acordó (módulo Reuniones).
+  meetingId   String?
+  meeting     Meeting?         @relation(fields: [meetingId], references: [id], onDelete: SetNull)
 
   @@index([status])
+  @@index([meetingId])
   @@index([dueDate])
   @@index([createdById])
 }
@@ -2477,6 +2487,122 @@ model QualityInspection {
   updatedAt      DateTime  @updatedAt
 
   @@index([inspectedOn])
+}
+
+/// Reunión con su acta (módulo Reuniones, idea de meet'r adaptada a kliniu).
+/// Estados: DRAFT → SCHEDULED → FINISHED → APPROVED. Aprobada = inmutable (ver lib/meetings.ts).
+model Meeting {
+  id           String               @id @default(cuid())
+  /// Consecutivo del acta (ACTA-001). No se reutiliza si se borra una reunión.
+  number       Int                  @unique @default(autoincrement())
+  title        String
+  templateName String?
+  date         DateTime
+  startTime    String?
+  endTime      String?
+  /// PRESENCIAL | VIRTUAL | HIBRIDA
+  modality     String               @default("PRESENCIAL")
+  location     String?
+  link         String?
+  /// DRAFT | SCHEDULED | FINISHED | APPROVED
+  status       String               @default("DRAFT")
+  /// [{ id, title, ownerName, minutes, notes, status: PENDIENTE|TRATADO|APLAZADO }]
+  agenda       Json                 @default("[]")
+  /// [{ id, text }]
+  conclusions  Json                 @default("[]")
+  /// [{ id, topic, proposal, agendaId, voting, majority, quorumPct, status, votes: { voterKey: FAVOR|CONTRA|ABSTENCION|CONFLICTO } }] (lib/meetings-votes.ts)
+  decisions    Json                 @default("[]")
+  otherMatters String?
+  nextMeeting  String?
+  /// Transcripción pegada o subida (.txt/.vtt/.srt).
+  transcript       String?
+  /// Resumen ejecutivo (lo propone la IA, se edita a mano). Sale en el acta.
+  executiveSummary String?
+  /// Última salida de la IA: { generatedAt, model, summary, topics, risks, openQuestions, items: [...] } (ver lib/meetings-ai.ts).
+  aiSuggestions    Json?
+  /// Copia fija del acta al aprobar y su SHA-256: es lo que se firma.
+  snapshot         Json?
+  snapshotHash     String?
+  createdById  String
+  createdBy    User                 @relation("MeetingCreator", fields: [createdById], references: [id])
+  approvedById String?
+  approvedBy   User?                @relation("MeetingApprover", fields: [approvedById], references: [id])
+  approvedAt   DateTime?
+  createdAt    DateTime             @default(now())
+  updatedAt    DateTime             @updatedAt
+  participants MeetingParticipant[]
+  tasks        PlannerTask[]
+  documents    MeetingDocument[]
+  signatures   MeetingSignature[]
+
+  @@index([date])
+  @@index([status])
+}
+
+/// Participante: usuario de kliniu (userId) o externo (solo nombre/empresa/correo).
+model MeetingParticipant {
+  id         String  @id @default(cuid())
+  meetingId  String
+  meeting    Meeting @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  userId     String?
+  user       User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+  name       String
+  company    String?
+  email      String?
+  /// PRESIDE | SECRETARIA | ASISTENTE | INVITADO | EXPOSITOR
+  role       String  @default("ASISTENTE")
+  /// PENDIENTE | ASISTIO | AUSENTE | EXCUSADO
+  attendance String  @default("PENDIENTE")
+  position   Int     @default(0)
+
+  @@index([meetingId])
+  @@index([userId])
+}
+
+/// Plantilla de reunión: arma el orden del día inicial.
+model MeetingTemplate {
+  id        String   @id @default(cuid())
+  name      String
+  color     String   @default("#27B1B8")
+  /// ["Punto 1", "Punto 2"]
+  agenda    Json     @default("[]")
+  position  Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+/// Documento de la reunión en el bucket PRIVADO "reuniones"; se abre con URL firmada temporal.
+model MeetingDocument {
+  id           String   @id @default(cuid())
+  meetingId    String
+  meeting      Meeting  @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  path         String   @unique
+  name         String
+  mimeType     String
+  size         Int
+  uploadedById String
+  uploadedBy   User     @relation(fields: [uploadedById], references: [id])
+  createdAt    DateTime @default(now())
+
+  @@index([meetingId])
+}
+
+/// Firma electrónica simple del acta aprobada, con evidencia. Una por rol (PRESIDE / SECRETARIA).
+model MeetingSignature {
+  id            String   @id @default(cuid())
+  meetingId     String
+  meeting       Meeting  @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  userId        String
+  user          User     @relation(fields: [userId], references: [id])
+  role          String
+  signatureData String
+  /// snapshotHash de la versión firmada.
+  contentHash   String
+  ip            String?
+  userAgent     String?
+  signedAt      DateTime @default(now())
+
+  @@unique([meetingId, role])
 }
 
 /// KPI Bodega y Despachos (formato KL-P-F19): un registro por día.

@@ -5,10 +5,12 @@ const nextConfig: NextConfig = {
   // navegador de Playwright, así que se usa el binario de @sparticuz/chromium:
   // hay que incluirlo en el trace de las funciones y no dejar que Next lo
   // intente bundlear.
-  serverExternalPackages: ["@sparticuz/chromium", "playwright-core"],
+  serverExternalPackages: ["@sparticuz/chromium", "playwright-core", "ffmpeg-static"],
   outputFileTracingIncludes: {
     // playwright-core lee browsers.json en runtime y el trace no lo detecta: sin él, todo PDF falla en Vercel.
     "/api/**/*": ["./node_modules/@sparticuz/chromium/bin/**/*", "./node_modules/playwright-core/*.json"],
+    // Binario de ffmpeg (lo descarga el postinstall de ffmpeg-static): solo para transcribir grabaciones.
+    "/api/panel/reuniones/[id]/transcribir": ["./node_modules/ffmpeg-static/ffmpeg"],
   },
   images: {
     remotePatterns: [
@@ -39,6 +41,11 @@ const nextConfig: NextConfig = {
         // La página del conductor comparte su ubicación; el resto del sitio la sigue bloqueando.
         source: "/conductor/:path*",
         headers: [{ key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(self)" }],
+      },
+      {
+        // Reuniones en vivo: dictado y grabación usan el micrófono. Solo aquí.
+        source: "/panel/reuniones/:path*",
+        headers: [{ key: "Permissions-Policy", value: "camera=(), microphone=(self), geolocation=()" }],
       },
     ];
   },
