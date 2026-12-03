@@ -86,6 +86,17 @@ test("UI: crear desde plantilla, editar y guardar", async ({ page }) => {
   expect(j.meeting.participants[0]).toMatchObject({ userId: boss.id, role: "PRESIDE" });
 });
 
+test("quien edita sin presidir no puede quedarse con la presidencia ni la secretaría", async ({ page }) => {
+  const director = await userBy("role = $1", "DIRECTOR_OPERACIONES");
+  await authenticateAs(page, director);
+  const url = `/api/panel/reuniones/${meetingId}`;
+  const m = (await (await page.request.get(url)).json()).meeting;
+  for (const role of ["PRESIDE", "SECRETARIA"]) {
+    const participants = [...m.participants.filter((p: { role: string }) => p.role !== role), { userId: director.id, name: director.fullName, role }];
+    expect((await page.request.patch(url, { data: form(m, { title: m.title, participants }) })).status()).toBe(403);
+  }
+});
+
 test("las tareas de la reunión son PlannerTask enlazadas", async ({ page }) => {
   await authenticateAs(page, boss);
   const res = await page.request.post(`/api/panel/reuniones/${meetingId}/tareas`, {

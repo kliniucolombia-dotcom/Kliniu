@@ -1,5 +1,5 @@
 import {
-  approveMeeting, canSeeMeeting, deleteMeeting, getMeeting, isPresident, listStaff, MEETING_ERRORS, parseMeetingInput,
+  approveMeeting, canSaveChair, canSeeMeeting, deleteMeeting, getMeeting, isPresident, listStaff, MEETING_ERRORS, parseMeetingInput,
   requiredSigners, resolveSuggestion, setMeetingStatus, updateMeeting,
 } from "@/lib/meetings";
 import { removeDocs } from "@/lib/meetings-docs";
@@ -51,7 +51,9 @@ export async function PATCH(request: Request, { params }: Ctx) {
     } else if (body?.action === "status") {
       await setMeetingStatus(id, body.value);
     } else {
-      await updateMeeting(id, parseMeetingInput(body));
+      const input = parseMeetingInput(body);
+      if (!a.superAdmin && !canSaveChair(meeting, input.participants, a.user.id)) return Response.json({ error: MEETING_ERRORS.CHAIR_LOCKED }, { status: 403 });
+      await updateMeeting(id, input);
     }
     return Response.json({ meeting: await getMeeting(id) });
   } catch (e) {

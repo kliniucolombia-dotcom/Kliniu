@@ -36,6 +36,7 @@ export const MEETING_ERRORS: Record<string, string> = {
   APPROVED: "El acta está aprobada y no se puede modificar",
   NOT_FINISHED: "Marca la reunión como finalizada antes de aprobar el acta",
   NOT_PRESIDENT: "Solo quien preside la reunión puede aprobar el acta",
+  CHAIR_LOCKED: "Solo quien preside la reunión puede cambiar quién preside o lleva la secretaría",
   MISSING_TASK: "Escribe la tarea y elige un responsable",
   TASK_NOT_FOUND: "La tarea no pertenece a esta reunión",
   MISSING_TEMPLATE: "Escribe el nombre de la plantilla",
@@ -161,6 +162,15 @@ export const canSeeMeeting = (m: Pick<MeetingDetail, "participants">, userId: st
 
 export const isPresident = (m: Pick<MeetingDetail, "participants">, userId: string) =>
   m.participants.some((p) => p.userId === userId && p.role === "PRESIDE");
+
+type Chair = { userId?: string | null; name: string; role: string };
+const chairKey = (list: Chair[]) => list.filter((p) => p.role === "PRESIDE" || p.role === "SECRETARIA").map((p) => `${p.role}:${p.userId || p.name}`).sort().join("|");
+
+/** Preside y secretaría deciden quién aprueba y firma: solo los cambia quien preside (o quien creó la reunión si no preside ningún usuario). SUPERADMIN aparte. */
+export const canSaveChair = (m: { createdById: string; participants: Chair[] }, next: Chair[], userId: string) =>
+  chairKey(m.participants) === chairKey(next) ||
+  m.participants.some((p) => p.role === "PRESIDE" && p.userId === userId) ||
+  (m.createdById === userId && !m.participants.some((p) => p.role === "PRESIDE" && p.userId));
 
 export async function createMeeting(templateId: string | null, user: { id: string; fullName: string; email: string }) {
   const template = templateId ? await db().meetingTemplate.findUnique({ where: { id: templateId } }) : null;
