@@ -53,7 +53,7 @@ export async function PATCH(request: Request, { params }: Ctx) {
     } else {
       const input = parseMeetingInput(body);
       if (!a.superAdmin && !canSaveChair(meeting, input.participants, a.user.id)) return Response.json({ error: MEETING_ERRORS.CHAIR_LOCKED }, { status: 403 });
-      await updateMeeting(id, input);
+      await updateMeeting(id, input, meeting.updatedAt);
     }
     return Response.json({ meeting: await getMeeting(id) });
   } catch (e) {

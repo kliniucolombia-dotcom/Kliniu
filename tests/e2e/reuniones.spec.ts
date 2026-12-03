@@ -95,6 +95,9 @@ test("quien edita sin presidir no puede quedarse con la presidencia ni la secret
     const participants = [...m.participants.filter((p: { role: string }) => p.role !== role), { userId: director.id, name: director.fullName, role }];
     expect((await page.request.patch(url, { data: form(m, { title: m.title, participants }) })).status()).toBe(403);
   }
+  // Tampoco haciendo pasar el id del presidente por el nombre de un externo.
+  const spoof = m.participants.map((p: { role: string; userId: string }) => (p.role === "PRESIDE" ? { role: p.role, name: p.userId } : p));
+  expect((await page.request.patch(url, { data: form(m, { title: m.title, participants: spoof }) })).status()).toBe(403);
 });
 
 test("las tareas de la reunión son PlannerTask enlazadas", async ({ page }) => {

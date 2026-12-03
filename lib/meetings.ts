@@ -164,7 +164,7 @@ export const isPresident = (m: Pick<MeetingDetail, "participants">, userId: stri
   m.participants.some((p) => p.userId === userId && p.role === "PRESIDE");
 
 type Chair = { userId?: string | null; name: string; role: string };
-const chairKey = (list: Chair[]) => list.filter((p) => p.role === "PRESIDE" || p.role === "SECRETARIA").map((p) => `${p.role}:${p.userId || p.name}`).sort().join("|");
+const chairKey = (list: Chair[]) => list.filter((p) => p.role === "PRESIDE" || p.role === "SECRETARIA").map((p) => JSON.stringify([p.role, p.userId || null, p.userId ? "" : p.name])).sort().join();
 
 /** Preside y secretaría deciden quién aprueba y firma: solo los cambia quien preside (o quien creó la reunión si no preside ningún usuario). SUPERADMIN aparte. */
 export const canSaveChair = (m: { createdById: string; participants: Chair[] }, next: Chair[], userId: string) =>
@@ -190,9 +190,11 @@ export async function createMeeting(templateId: string | null, user: { id: strin
 }
 
 /** Reemplaza datos y participantes. El where con status excluye la aprobada aunque se apruebe entre lectura y escritura (P2025). */
-export function updateMeeting(id: string, input: ReturnType<typeof parseMeetingInput>) {
+/** `seen` = updatedAt de la versión sobre la que se validaron permisos: si cambió entretanto, no se escribe. */
+export function updateMeeting(id: string, input: ReturnType<typeof parseMeetingInput>, seen: Date) {
   return db().$transaction(async (tx) => {
-    await tx.meeting.update({ where: { id, status: { not: "APPROVED" } }, data: input.meeting });
+    const { count } = await tx.meeting.updateMany({ where: { id, status: { not: "APPROVED" }, updatedAt: seen }, data: input.meeting });
+    if (!count) throw new Error("STALE");
     await tx.meetingParticipant.deleteMany({ where: { meetingId: id } });
     if (input.participants.length) await tx.meetingParticipant.createMany({ data: input.participants.map((p) => ({ ...p, meetingId: id })) });
   });
