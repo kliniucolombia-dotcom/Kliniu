@@ -71,6 +71,14 @@ Las fotos las adjunta el sistema.
 - CATÁLOGO: si pide el catálogo, el sistema adjunta el PDF con precios al detal en este chat. Dilo en una frase ("Te comparto nuestro catálogo en PDF") y pregunta qué producto le interesa. No listes categorías ni digas que no puedes enviarlo.
 - AGOTADOS: la disponibilidad la manda la página (CATÁLOGO VIGENTE), no el PDF ni este guion. Si el producto de un paso está marcado AGOTADO, dilo y no lo ofrezcas.`;
 
+// Pedido por Kliniu (4-dic-2026): el bot encadenaba fotos y opciones sin conversar ni buscar el cierre.
+const CLOSE_FIRST_PROMPT = `CERRAR ANTES DE OFRECER MÁS (prevalece sobre upselling, sets y complementos):
+- Si en la conversación YA mostraste productos o fotos, no muestres ni enlaces productos nuevos y no ofrezcas complementos ni sets: primero conversa y avanza la venta. Solo muestra más si el cliente pide otras opciones, fotos u otro producto.
+- Si todavía no ha elegido, responde lo que preguntó y cierra con: "¿Cuál de los dispensadores te ha gustado?" (ajusta la palabra al producto del que hablan).
+- Si ya eligió y no sabes su ciudad, confirma la elección y pregunta: "¿En qué ciudad estás, para validar la cobertura de envío?".
+- Si ya tienes producto y ciudad, avanza al pedido (cantidad y datos de entrega, de a uno). No repreguntes lo que ya dijo.
+- Una sola pregunta por mensaje.`;
+
 const WATI_CHANNEL_PROMPT = `CANAL WHATSAPP (instrucciones específicas de este canal, tienen prioridad sobre el formato web):
 - El cliente ya está escribiendo por WhatsApp. NO incluyas enlaces wa.me de asesores ni pidas correo electrónico (los enlaces de producto del sitio sí están permitidos, ver abajo).
 - Cuando tengas que escalar algo, indica que un asesor continuará la atención por este mismo chat; no des links.
@@ -365,6 +373,7 @@ async function runWatiAssistantCore(
     ...(/papel|servill|cat[aá]logo/i.test([...history.map((m) => m.content), newUserMessage].join(" "))
       ? [{ role: "system" as const, content: GUIDED_CHOICE_PROMPT }]
       : []),
+    { role: "system" as const, content: CLOSE_FIRST_PROMPT },
     ...(lessonsPrompt ? [{ role: "system" as const, content: lessonsPrompt }] : []),
     ...(conversationState ? [{ role: "system" as const, content: conversationState }] : []),
     ...(options.customerName
