@@ -7,7 +7,7 @@ import { syncOrderToOdoo } from "@/lib/orders";
 import { buildFullCatalogContext } from "@/lib/chatbot";
 import { formatearMoneda } from "@/app/data/catalog";
 import { buildKliniuKnowledge } from "@/lib/kliniu-knowledge";
-import { institutionalQuoteReply, isInstitutionalQuoteRequest } from "@/lib/wati-campaign";
+import { institutionalQuoteReply, isCatalogRequest, isInstitutionalQuoteRequest } from "@/lib/wati-campaign";
 import { buildCommercialConditionsPrompt, buildConversationStatePrompt, hasProductInterest } from "@/lib/wati-followup";
 import { getApprovedLessonsPrompt } from "@/lib/wati-lessons";
 import {
@@ -57,6 +57,19 @@ const PRODUCT_MATCH_PROMPT = `ELECCIÓN DEL PRODUCTO CORRECTO (obligatorio, ante
 - VARIOS TIPOS A LA VEZ: si el cliente pide varios tipos juntos ("los tres", jabón + papel + toallas, "todo para el baño"), primero presenta el set que los trae (SETS VIGENTES con existencia), con su precio y lo que incluye, y pregunta si lo prefiere al set o por separado. No los ofrezcas uno a uno como primera respuesta.
 - NO INVENTES FICHA: capacidad, número de frascos, medidas o materiales solo si están en la ficha o descripción del catálogo; si no, describe el producto sin cifras.
 - FOTO DEL CLIENTE: si el cliente manda una foto de su dispensador, identifica el tipo (jabón, papel higiénico, toallas) por la descripción y responde sobre ESE tipo; no le muestres productos de otro tipo.`;
+
+// Guion pedido por Kliniu (dic-2026): en papel y servilletas se pregunta el uso ANTES de mostrar opciones.
+const GUIDED_CHOICE_PROMPT = `GUION DE PAPEL, SERVILLETAS Y CATÁLOGO (prevalece sobre VARIAS REFERENCIAS, VARIOS TIPOS A LA VEZ, sets y upselling):
+- PAPEL HIGIÉNICO: si pide información o precio de dispensadores de papel y no ha dicho el uso, no muestres productos ni enlaces todavía. Pregunta solo: "¿El dispensador de papel higiénico lo buscas para la casa o para rollo jumbo institucional de 250 metros?". Si además pidió toallas, di que enseguida le muestras también las de toallas.
+- Si responde CASA: ofrece el Dispensador De Papel Higiénico Hogar con su precio del catálogo y su URL, di que viene en color azul o humo y pregunta "¿Cuál color deseas?". Las fotos las adjunta el sistema.
+- Si responde JUMBO, institucional o rollo grande: ofrece el Dispensador De Papel Higiénico Institucional con precio, URL y esta ficha:
+❇️ Ideal para hoteles, centros comerciales, hospitales, restaurantes, etc.
+❇️ Fabricado en polipropileno de alto impacto. Alto tráfico.
+❇️ Medidas: alto 28.5 cm x ancho 27 cm. Peso: 585 g. Incluye chazos y tornillos.
+Las fotos las adjunta el sistema.
+- SERVILLETAS: si pide servilletero o dispensador de servilletas sin decir cuál, antes de describir nada pregunta solo: "¿Buscas el servilletero industrial (alto tráfico) o el servilletero de mesa?". De mesa = Dispensador De Servilletas Napklin; industrial = Dispensador De Servilletas Para Alto Tráfico. Con la respuesta, muéstralo con precio, URL y sus colores si tiene.
+- CATÁLOGO: si pide el catálogo, el sistema adjunta el PDF con precios al detal en este chat. Dilo en una frase ("Te comparto nuestro catálogo en PDF") y pregunta qué producto le interesa. No listes categorías ni digas que no puedes enviarlo.
+- AGOTADOS: la disponibilidad la manda la página (CATÁLOGO VIGENTE), no el PDF ni este guion. Si el producto de un paso está marcado AGOTADO, dilo y no lo ofrezcas.`;
 
 const WATI_CHANNEL_PROMPT = `CANAL WHATSAPP (instrucciones específicas de este canal, tienen prioridad sobre el formato web):
 - El cliente ya está escribiendo por WhatsApp. NO incluyas enlaces wa.me de asesores ni pidas correo electrónico (los enlaces de producto del sitio sí están permitidos, ver abajo).
@@ -284,7 +297,7 @@ async function runWatiAssistantCore(
     // Saludo con menú solo si el primer mensaje no trae una consulta concreta;
     // si pregunta por un producto, se responde primero lo que preguntó (§2).
     // Pedir una persona, un reclamo o ser institucional (hotel…) exige trato propio, no el menú.
-    if (!hasProductInterest(newUserMessage) && !needsSpecialHandling(newUserMessage)) {
+    if (!hasProductInterest(newUserMessage) && !isCatalogRequest(newUserMessage) && !needsSpecialHandling(newUserMessage)) {
       return {
         reply: initialMessage(customerFirstName),
         orderCreated: null as { orderId: string } | null,
@@ -348,6 +361,10 @@ async function runWatiAssistantCore(
     { role: "system" as const, content: REFERENCIA_AMBIGUA_PROMPT },
     { role: "system" as const, content: PRODUCT_MATCH_PROMPT },
     ...(upsellData ? [{ role: "system" as const, content: upsellData }] : []),
+    // Solo en esos temas: siempre presente, le quitaba el "¿Cuál te interesa?" a las demás consultas.
+    ...(/papel|servill|cat[aá]logo/i.test([...history.map((m) => m.content), newUserMessage].join(" "))
+      ? [{ role: "system" as const, content: GUIDED_CHOICE_PROMPT }]
+      : []),
     ...(lessonsPrompt ? [{ role: "system" as const, content: lessonsPrompt }] : []),
     ...(conversationState ? [{ role: "system" as const, content: conversationState }] : []),
     ...(options.customerName

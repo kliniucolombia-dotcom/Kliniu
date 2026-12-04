@@ -412,7 +412,7 @@ function summarizeProduct(product: StoreProduct) {
 
 /** Señal mínima de que el cliente habló de un producto o categoría. */
 const PRODUCT_INTEREST =
-  /\b(jabon|gel|liquido|papel|higienico|toalla|servilleta|crema dental|dentifric|cepillo|combo|dispensador|secador|insumo|repuesto|espuma|acero)/;
+  /\b(jabon|gel|liquido|papel|higienico|toalla|servillet|crema dental|dentifric|cepillo|combo|dispensador|secador|insumo|repuesto|espuma|acero)/;
 
 export function hasProductInterest(text: string) {
   return PRODUCT_INTEREST.test(normalizeText(text));

@@ -25,3 +25,7 @@ export function institutionalQuoteReply(firstName?: string | null, formal = fals
 
 ¿Qué tipo necesitas y cuántas unidades? Así te comparto las opciones y precios que aplican.`;
 }
+
+export function isCatalogRequest(message: string): boolean {
+  return /\bcat[aá]logos?\b/i.test(message);
+}

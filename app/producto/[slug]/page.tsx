@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
+import { redirect } from "next/navigation";
+import { prisma } from "@/lib/prisma";
 import { getDefaultOffer, getProducts, type StoreProduct } from "@/lib/products";
 import { SITE_URL } from "@/lib/site";
 import ProductoDetalleClient from "./producto-detalle-client";
@@ -95,6 +97,12 @@ export default async function ProductoDetallePage({
   const products = await getProducts();
   const producto = products.find((p) => p.slug === slug);
   const nonce = (await headers()).get("x-nonce") ?? undefined;
+
+  // El bot de WhatsApp ha enlazado sets como /producto/<slug>: se llevan a su página real.
+  if (!producto && prisma) {
+    const combo = await prisma.combo.findFirst({ where: { slug, active: true }, select: { id: true } });
+    if (combo) redirect(`/combo/${combo.id}`);
+  }
 
   return (
     <>

@@ -2,6 +2,7 @@ import { after } from "next/server";
 import { SITE_URL } from "@/lib/site";
 import { prisma } from "@/lib/prisma";
 import { runWatiAssistant } from "@/lib/wati-ai";
+import { isCatalogRequest } from "@/lib/wati-campaign";
 import { pickSellerForNewConversation } from "@/lib/wati-conversations";
 import { describeCustomerImage } from "@/lib/wati-vision";
 import { fetchWatiMedia, sendWatiFileFromUrl, sendWatiMessage, toWatiImageUrl } from "@/lib/wati";
@@ -98,6 +99,19 @@ type ProductMedia = {
   marker: string;
 };
 
+const CATALOG_PDF: ProductMedia = {
+  url: `${SITE_URL}/catalogo-kliniu-precios-detal.pdf`,
+  fileName: "Catalogo-Kliniu-Precios-al-Detal.pdf",
+  caption: "Catálogo Kliniu · precios al detal",
+  marker: "📄 Catálogo en PDF enviado.",
+};
+
+/** Al ofrecer uno de estos se envía una foto por color, no solo la principal. */
+const PHOTO_PER_COLOR = new Set([
+  "dispensador-de-papel-higienico-hogar",
+  "dispensador-de-papel-higienico-institucional",
+]);
+
 const PHOTO_REQUEST = /\b(foto|fotos|imagen|imagenes|fotografia|fotografias)\b/;
 
 function normalizeForMatch(value: string) {
@@ -174,6 +188,8 @@ async function getProductMediaToSend(
   message: string,
   currentReply: string,
 ): Promise<ProductMedia[]> {
+  if (isCatalogRequest(message)) return [CATALOG_PDF];
+
   const wantsPhotos = PHOTO_REQUEST.test(normalizeForIntent(message));
   if (!wantsPhotos) {
     const products = await getProducts();
@@ -184,12 +200,16 @@ async function getProductMediaToSend(
       // Agotado (soldOut) no se muestra: aunque el texto lo nombre, no se vende.
       .filter((p) => p.imagen && p.puedeComprar !== false && !alreadyShown.includes(`📸 Foto de ${p.nombre} enviada.`))
       .slice(0, 4)
-      .map((p) => ({
-        url: toWatiImageUrl(p.imagen.startsWith("http") ? p.imagen : `${SITE_URL}${p.imagen}`),
-        fileName: p.imagen.split("/").pop() || `${p.slug}.jpg`,
-        caption: `${p.nombre} · ${p.precio}`,
-        marker: `📸 Foto de ${p.nombre} enviada.`,
-      }));
+      .flatMap((p) => {
+        const colors = PHOTO_PER_COLOR.has(p.slug) ? (p.variacionesColor ?? []).filter((c) => c.image) : [];
+        const photos = colors.length > 0 ? colors : [{ image: p.imagen, label: "" }];
+        return photos.map(({ image, label }) => ({
+          url: toWatiImageUrl(image!.startsWith("http") ? image! : `${SITE_URL}${image}`),
+          fileName: image!.split("/").pop() || `${p.slug}.jpg`,
+          caption: [p.nombre, label?.trim(), p.precio].filter(Boolean).join(" · "),
+          marker: `📸 Foto de ${p.nombre} enviada.`,
+        }));
+      });
   }
 
   let product = await resolveContextProduct(history, message, currentReply);
@@ -1011,7 +1031,7 @@ async function processWebhook(payload: WatiWebhookPayload) {
             conversationId: conversation.id,
             role: "ASSISTANT",
             content: marker,
-            mediaType: "image",
+            mediaType: marker === CATALOG_PDF.marker ? "document" : "image",
             mediaUrls: productMedia.filter((m) => m.marker === marker).map((m) => m.url),
           },
         });
