@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { MdGroups, MdSchedule, MdTimer, MdTrendingUp } from "react-icons/md";
+import { MdGroups, MdPrint, MdSchedule, MdTimer, MdTrendingUp } from "react-icons/md";
 import { useRealtimeRefresh } from "@/lib/hooks/use-realtime-refresh";
 import { fmtDateOnly } from "@/lib/date";
 import type { buildIndicators } from "@/lib/production-control-calculator";
@@ -8,6 +8,7 @@ import { SimpleSelect } from "../../_components/simple-select";
 import { Badge, DateRange, Kpi, Section, Table, labelCls } from "../../_components/ops-ui";
 import { SkeletonTable } from "../../../components/skeleton";
 import { EfficiencyChip, EntrySpanHint, defaultRangeEnd, defaultRangeStart, fmtMin, jsonError, type Notify, type Options } from "./shared";
+import { Block, PrintReport } from "./report";
 
 type Indicators = ReturnType<typeof buildIndicators>;
 
@@ -54,6 +55,63 @@ export function IndicatorsTab({ options, notify }: { options: Options; notify: N
   }, [load]);
 
   const t = data?.totals;
+  const kpis = data && t ? [
+    { icon: <MdTrendingUp size={18} />, label: own ? "Mi eficiencia" : "Eficiencia ponderada", value: t.efficiency === null ? "Sin datos" : `${Math.round(t.efficiency * 100)} %`, color: "#15803D" },
+    { icon: <MdSchedule size={18} />, label: "Horas registradas", value: fmtHours(t.registeredMinutes), color: "#27B1B8" },
+    { icon: <MdTimer size={18} />, label: "Horas estándar ganadas", value: fmtHours(t.standardMinutes), color: "#6D28D9" },
+    { icon: <MdGroups size={18} />, label: own ? "Días con registro" : "Operarios con registro", value: String(own ? data.byDay.length : data.byOperator.length), color: "#0E7C82" },
+  ] : [];
+  const note = "Eficiencia = minutos estándar ganados ÷ minutos asistidos de los bloques directos. Las operaciones indirectas (estándar 0) suman horas pero no entran al indicador.";
+  const tables: { title: string; head: (string | null)[]; rows: React.ReactNode[][]; empty: string; hint?: string }[] = !data ? [] : [
+    ...(own ? [] : [{
+      title: "Por operario",
+      head: ["Operario", "Días", "Registrado", "Directo", "Estándar ganado", "Eficiencia"],
+      rows: data.byOperator.map((o) => [
+        <b key="n">{o.operatorName}</b>, String(o.days), fmtHours(o.registeredMinutes), fmtHours(o.directMinutes),
+        fmtHours(o.standardMinutes), <EfficiencyChip key="e" value={o.efficiency} />,
+      ]),
+      empty: "Sin registros en este rango.",
+    }]),
+    {
+      title: "Por día",
+      head: ["Fecha", own ? null : "Operarios", "Registrado", "Estándar ganado", "Eficiencia"],
+      rows: data.byDay.map((d) => [
+        fmtDateOnly(d.date, { weekday: "short", day: "2-digit", month: "short" }),
+        own ? null : String(d.operators),
+        `${fmtMin(d.registeredMinutes)} min`, `${fmtMin(d.standardMinutes)} min`, <EfficiencyChip key="e" value={d.efficiency} />,
+      ]),
+      empty: "Sin registros en este rango.",
+    },
+    ...(own ? [] : [{
+      title: "Por ODT",
+      head: ["ODT", "Producto", "Estado", "Uni lote", "Uni prod", "Unidades por operación", "Horas-hombre", "Eficiencia"],
+      rows: data.byWorkOrder.map((o) => [
+        <b key="n">#{o.number}</b>,
+        <span key="p" className="block max-w-[220px]">{o.reference}<span className="block truncate text-[11px] text-[#94A3B8]">{o.productName}</span></span>,
+        <Badge key="s" label={o.status === "OPEN" ? "Abierta" : "Cerrada"} cls={o.status === "OPEN" ? "bg-[#DCFCE7] text-[#15803D]" : "bg-[#F1F5F9] text-[#64748B]"} />,
+        fmtUnits(o.quantity),
+        o.producedQuantity != null ? fmtUnits(o.producedQuantity) : "—",
+        <span key="u" className="flex max-w-[260px] flex-wrap gap-1">
+          {o.operations.map((op) => (
+            <span key={op.code} className="rounded-md bg-[#F1F5F9] px-1.5 py-0.5 text-[11px] text-[#475569]" title={op.name}>{op.code}: <b>{fmtUnits(op.units)}</b></span>
+          ))}
+        </span>,
+        fmtHours(o.laborMinutes),
+        <EfficiencyChip key="e" value={o.efficiency} />,
+      ]),
+      empty: "Sin ODTs con registros en este rango.",
+    }]),
+    {
+      title: "Tiempo real vs estándar por operación",
+      head: ["Código", "Operación", "Familia", "Unidades", "Estándar (s/und)", "Real (s/und)", "Desviación"],
+      rows: data.byOperation.map((o) => [
+        <b key="c">{o.code}</b>, o.name, o.family, fmtUnits(o.units),
+        fmtSec(o.standardSecondsPerUnit), fmtSec(o.realSecondsPerUnit), <Deviation key="d" value={o.deviation} />,
+      ]),
+      empty: "Sin operaciones directas registradas en este rango.",
+      hint: "Tiempo real = minutos del bloque repartidos según el estándar de cada operación, dividido entre las unidades propias. Sirve para recalibrar la hoja de tiempos.",
+    },
+  ];
 
   return (
     <div className="space-y-8">
@@ -65,80 +123,37 @@ export function IndicatorsTab({ options, notify }: { options: Options; notify: N
             options={[{ value: "all", label: "Todas" }, { value: "ENSAMBLE", label: "Ensamble" }, { value: "EMPAQUE", label: "Empaque" }]}
             onChange={setSection} />
         </div>
+        {/* Igual que en Registros: el PDF es para quien gestiona o supervisa. */}
+        {!own && (
+          <button type="button" onClick={() => window.print()} disabled={!data}
+            className="ml-auto flex items-center gap-2 rounded-xl bg-[#27B1B8] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#0E7C82] disabled:cursor-not-allowed disabled:opacity-40">
+            <MdPrint size={18} /> Imprimir / PDF
+          </button>
+        )}
         <div className="w-full"><EntrySpanHint options={options} /></div>
       </div>
 
-      {!data || !t ? <SkeletonTable /> : (
+      {!data ? <SkeletonTable /> : (
         <>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <Kpi icon={<MdTrendingUp size={18} />} label={own ? "Mi eficiencia" : "Eficiencia ponderada"} value={t.efficiency === null ? "Sin datos" : `${Math.round(t.efficiency * 100)} %`} color="#15803D" />
-            <Kpi icon={<MdSchedule size={18} />} label="Horas registradas" value={fmtHours(t.registeredMinutes)} color="#27B1B8" />
-            <Kpi icon={<MdTimer size={18} />} label="Horas estándar ganadas" value={fmtHours(t.standardMinutes)} color="#6D28D9" />
-            <Kpi icon={<MdGroups size={18} />} label={own ? "Días con registro" : "Operarios con registro"} value={String(own ? data.byDay.length : data.byOperator.length)} color="#0E7C82" />
+            {kpis.map((k) => <Kpi key={k.label} {...k} />)}
           </div>
-          <p className="-mt-4 text-xs text-[#94A3B8]">
-            Eficiencia = minutos estándar ganados ÷ minutos asistidos de los bloques directos. Las operaciones indirectas (estándar 0) suman horas pero no entran al indicador.
-          </p>
+          <p className="-mt-4 text-xs text-[#94A3B8]">{note}</p>
+
+          {tables.map((s) => (
+            <Section key={s.title} title={s.title}>
+              <Table head={s.head} rows={s.rows} empty={s.empty} />
+              {s.hint && <p className="mt-2 text-xs text-[#94A3B8]">{s.hint}</p>}
+            </Section>
+          ))}
 
           {!own && (
-            <Section title="Por operario">
-              <Table
-                head={["Operario", "Días", "Registrado", "Directo", "Estándar ganado", "Eficiencia"]}
-                rows={data.byOperator.map((o) => [
-                  <b key="n">{o.operatorName}</b>, String(o.days), fmtHours(o.registeredMinutes), fmtHours(o.directMinutes),
-                  fmtHours(o.standardMinutes), <EfficiencyChip key="e" value={o.efficiency} />,
-                ])}
-                empty="Sin registros en este rango."
-              />
-            </Section>
+            <PrintReport title="Indicadores de Ensamble" from={from} to={to} kpis={kpis} note={note}
+              filter={["Sección", section === "all" ? "Todas" : section === "ENSAMBLE" ? "Ensamble" : "Empaque"]}>
+              {/* Solo se imprime sin alcance "own", así que ninguna columna es null. */}
+              {tables.map((s) => <Block key={s.title} title={s.title} head={s.head as string[]} rows={s.rows} empty={s.empty} />)}
+            </PrintReport>
           )}
-
-          <Section title="Por día">
-            <Table
-              head={["Fecha", own ? null : "Operarios", "Registrado", "Estándar ganado", "Eficiencia"]}
-              rows={data.byDay.map((d) => [
-                fmtDateOnly(d.date, { weekday: "short", day: "2-digit", month: "short" }),
-                own ? null : String(d.operators),
-                `${fmtMin(d.registeredMinutes)} min`, `${fmtMin(d.standardMinutes)} min`, <EfficiencyChip key="e" value={d.efficiency} />,
-              ])}
-              empty="Sin registros en este rango."
-            />
-          </Section>
-
-          {!own && (
-            <Section title="Por ODT">
-              <Table
-                head={["ODT", "Producto", "Estado", "Uni lote", "Uni prod", "Unidades por operación", "Horas-hombre", "Eficiencia"]}
-                rows={data.byWorkOrder.map((o) => [
-                  <b key="n">#{o.number}</b>,
-                  <span key="p" className="block max-w-[220px]">{o.reference}<span className="block truncate text-[11px] text-[#94A3B8]">{o.productName}</span></span>,
-                  <Badge key="s" label={o.status === "OPEN" ? "Abierta" : "Cerrada"} cls={o.status === "OPEN" ? "bg-[#DCFCE7] text-[#15803D]" : "bg-[#F1F5F9] text-[#64748B]"} />,
-                  fmtUnits(o.quantity),
-                  o.producedQuantity != null ? fmtUnits(o.producedQuantity) : "—",
-                  <span key="u" className="flex max-w-[260px] flex-wrap gap-1">
-                    {o.operations.map((op) => (
-                      <span key={op.code} className="rounded-md bg-[#F1F5F9] px-1.5 py-0.5 text-[11px] text-[#475569]" title={op.name}>{op.code}: <b>{fmtUnits(op.units)}</b></span>
-                    ))}
-                  </span>,
-                  fmtHours(o.laborMinutes),
-                  <EfficiencyChip key="e" value={o.efficiency} />,
-                ])}
-                empty="Sin ODTs con registros en este rango."
-              />
-            </Section>
-          )}
-
-          <Section title="Tiempo real vs estándar por operación">
-            <Table
-              head={["Código", "Operación", "Familia", "Unidades", "Estándar (s/und)", "Real (s/und)", "Desviación"]}
-              rows={data.byOperation.map((o) => [
-                <b key="c">{o.code}</b>, o.name, o.family, fmtUnits(o.units),
-                fmtSec(o.standardSecondsPerUnit), fmtSec(o.realSecondsPerUnit), <Deviation key="d" value={o.deviation} />,
-              ])}
-              empty="Sin operaciones directas registradas en este rango."
-            />
-            <p className="mt-2 text-xs text-[#94A3B8]">Tiempo real = minutos del bloque repartidos según el estándar de cada operación, dividido entre las unidades propias. Sirve para recalibrar la hoja de tiempos.</p>
-          </Section>
         </>
       )}
     </div>

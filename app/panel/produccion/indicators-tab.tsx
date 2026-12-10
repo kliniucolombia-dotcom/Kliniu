@@ -1,11 +1,12 @@
 "use client";
 import { useState } from "react";
-import { MdCheckCircle, MdInventory2, MdSchedule, MdTrendingUp } from "react-icons/md";
+import { MdCheckCircle, MdInventory2, MdPrint, MdSchedule, MdTrendingUp } from "react-icons/md";
 import { SUSPICIOUS_PRODUCTIVITY_PCT, summarizeRuns } from "@/lib/production-calculator";
 import { efficiencyTone } from "@/lib/production-tone";
 import { fmtDateOnly } from "@/lib/date";
 import { SimpleSelect } from "../_components/simple-select";
 import { DateRange, Kpi, Section, Table, labelCls } from "../_components/ops-ui";
+import { Block, PrintReport } from "../ensamble/_components/report";
 
 type Run = Parameters<typeof summarizeRuns>[0][number] & {
   productionDate: string;
@@ -58,6 +59,25 @@ export function IndicatorsTab({ runs }: { runs: Run[] }) {
   const byDay = groupBy(filtered, day).sort((a, b) => b.name.localeCompare(a.name))
     .map((g) => ({ ...g, name: fmtDateOnly(g.name, { weekday: "short", day: "2-digit", month: "short" }) }));
 
+  const tables = [
+    { title: "Por operario", first: "Operario", rows: rows(byProduced((r) => r.operator.fullName)) },
+    { title: "Por máquina", first: "Máquina", rows: rows(byProduced((r) => r.machine.name)) },
+    { title: "Por producto", first: "Producto", rows: rows(byProduced((r) => r.product?.name ?? r.manualProductName ?? "Sin producto")) },
+    { title: "Por día", first: "Fecha", rows: rows(byDay) },
+  ];
+  const kpis = [
+    { icon: <MdTrendingUp size={18} />, label: "Productividad ponderada", value: fmtPct(t.productivity), color: "#15803D" },
+    { icon: <MdSchedule size={18} />, label: `Horas en marcha (paradas: ${fmtHours(t.downtimeMinutes)})`, value: fmtHours(t.runMinutes), color: "#27B1B8" },
+    { icon: <MdInventory2 size={18} />, label: "Piezas producidas", value: fmtNum(t.produced), color: "#6D28D9" },
+    { icon: <MdCheckCircle size={18} />, label: "Calidad (piezas buenas)", value: t.produced ? fmtPct(t.quality) : "Sin datos", color: "#0E7C82" },
+  ];
+  const note = [
+    "Productividad = piezas producidas ÷ piezas posibles según ciclo, cavidades y tiempo en marcha.",
+    t.excluded > 0 && `Recorridas excluidas por ciclo dudoso (>${SUSPICIOUS_PRODUCTIVITY_PCT} %): ${t.excluded}.`,
+    // ponytail: calcula sobre las 500 corridas que devuelve la API; agregar en servidor cuando se queden cortas.
+    runs.length >= 500 && "Solo se incluyen las últimas 500 recorridas.",
+  ].filter(Boolean).join(" ");
+
   return (
     <div className="space-y-8">
       <div className="flex flex-wrap items-end gap-2">
@@ -68,33 +88,27 @@ export function IndicatorsTab({ runs }: { runs: Run[] }) {
             options={[{ value: "all", label: "Todas" }, ...machines.map(([value, label]) => ({ value, label }))]}
             onChange={setMachineId} />
         </div>
+        <button type="button" onClick={() => window.print()}
+          className="ml-auto flex items-center gap-2 rounded-xl bg-[#27B1B8] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#0E7C82]">
+          <MdPrint size={18} /> Imprimir / PDF
+        </button>
       </div>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi icon={<MdTrendingUp size={18} />} label="Productividad ponderada" value={fmtPct(t.productivity)} color="#15803D" />
-        <Kpi icon={<MdSchedule size={18} />} label={`Horas en marcha (paradas: ${fmtHours(t.downtimeMinutes)})`} value={fmtHours(t.runMinutes)} color="#27B1B8" />
-        <Kpi icon={<MdInventory2 size={18} />} label="Piezas producidas" value={fmtNum(t.produced)} color="#6D28D9" />
-        <Kpi icon={<MdCheckCircle size={18} />} label="Calidad (piezas buenas)" value={t.produced ? fmtPct(t.quality) : "Sin datos"} color="#0E7C82" />
+        {kpis.map((k) => <Kpi key={k.label} {...k} />)}
       </div>
-      <p className="-mt-4 text-xs text-[#94A3B8]">
-        Productividad = piezas producidas ÷ piezas posibles según ciclo, cavidades y tiempo en marcha.
-        {t.excluded > 0 && ` Recorridas excluidas por ciclo dudoso (>${SUSPICIOUS_PRODUCTIVITY_PCT} %): ${t.excluded}.`}
-        {/* ponytail: calcula sobre las 500 corridas que devuelve la API; agregar en servidor cuando se queden cortas. */}
-        {runs.length >= 500 && " Solo se incluyen las últimas 500 recorridas."}
-      </p>
+      <p className="-mt-4 text-xs text-[#94A3B8]">{note}</p>
 
-      <Section title="Por operario">
-        <Table head={head("Operario")} rows={rows(byProduced((r) => r.operator.fullName))} empty="Sin recorridas en este rango." />
-      </Section>
-      <Section title="Por máquina">
-        <Table head={head("Máquina")} rows={rows(byProduced((r) => r.machine.name))} empty="Sin recorridas en este rango." />
-      </Section>
-      <Section title="Por producto">
-        <Table head={head("Producto")} rows={rows(byProduced((r) => r.product?.name ?? r.manualProductName ?? "Sin producto"))} empty="Sin recorridas en este rango." />
-      </Section>
-      <Section title="Por día">
-        <Table head={head("Fecha")} rows={rows(byDay)} empty="Sin recorridas en este rango." />
-      </Section>
+      {tables.map((s) => (
+        <Section key={s.title} title={s.title}>
+          <Table head={head(s.first)} rows={s.rows} empty="Sin recorridas en este rango." />
+        </Section>
+      ))}
+
+      <PrintReport title="Indicadores de Inyección" from={range.from} to={range.to} kpis={kpis} note={note}
+        filter={["Máquina", machines.find(([id]) => id === machineId)?.[1] ?? "Todas"]}>
+        {tables.map((s) => <Block key={s.title} title={s.title} head={head(s.first)} rows={s.rows} empty="Sin recorridas en este rango." />)}
+      </PrintReport>
     </div>
   );
 }

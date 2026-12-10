@@ -10,10 +10,10 @@ const fmtNum = (n: number) => n.toLocaleString("es-CO", { maximumFractionDigits:
 const fmtSec = (s: number | null) => (s === null ? "—" : `${fmtNum(s)} s`);
 const longDate = (d: string) => fmtDateOnly(d, { day: "2-digit", month: "long", year: "numeric" });
 
-function Block({ title, head, rows, empty }: { title: string; head: string[]; rows: React.ReactNode[][]; empty: string }) {
+export function Block({ title, head, rows, empty }: { title: string; head: string[]; rows: React.ReactNode[][]; empty: string }) {
   return (
     <section className="mt-5">
-      <h2 className="mb-1.5 border-l-4 border-[#27B1B8] pl-2 text-[13px] font-black text-[#0C535B]">{title}</h2>
+      <h2 className="mb-1.5 break-after-avoid border-l-4 border-[#27B1B8] pl-2 text-[13px] font-black text-[#0C535B]">{title}</h2>
       {rows.length === 0 ? <p className="text-[#94A3B8]">{empty}</p> : (
         <table className="w-full border-collapse">
           <thead>
@@ -31,6 +31,41 @@ function Block({ title, head, rows, empty }: { title: string; head: string[]; ro
         </table>
       )}
     </section>
+  );
+}
+
+/** Marco imprimible de las pestañas de indicadores (Ensamble e Inyección): encabezado, KPIs y tablas. */
+export function PrintReport({ title, from, to, filter, kpis, note, children }: {
+  title: string; from: string; to: string; filter: [string, string]; kpis: { label: string; value: string }[]; note: string; children: React.ReactNode;
+}) {
+  return createPortal(
+    <div id="print-report" className="hidden bg-white text-[10px] leading-snug text-[#1A1A1A] print:block">
+      <style>{`@media print {
+        body > *:not(#print-report) { display: none !important; }
+        #print-report { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        @page { size: landscape; margin: 10mm; }
+      }`}</style>
+      <header className="flex items-center justify-between border-b-4 border-[#27B1B8] pb-3">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/logo.png" alt="Kliniu" className="h-12 w-auto" />
+        <div className="text-right">
+          <h1 className="text-lg font-black text-[#0C535B]">{title}</h1>
+          <p className="font-semibold text-[#475569]">Del {from ? longDate(from) : "—"} al {to ? longDate(to) : "—"}</p>
+        </div>
+      </header>
+      <p className="mt-2 text-[#475569]"><b>{filter[0]}:</b> {filter[1]}</p>
+      <div className="mt-3 grid grid-cols-4 gap-2">
+        {kpis.map((k) => (
+          <div key={k.label} className="rounded-lg border border-[#E2E8F0] bg-[#F0FAFA] px-3 py-2">
+            <p className="text-base font-black text-[#0C535B]">{k.value}</p>
+            <p className="text-[9px] font-bold uppercase tracking-wider text-[#64748B]">{k.label}</p>
+          </div>
+        ))}
+      </div>
+      <p className="mt-1.5 text-[9px] text-[#94A3B8]">{note}</p>
+      {children}
+    </div>,
+    document.body,
   );
 }
 
