@@ -29,9 +29,11 @@ import {
   MdDownload,
   MdEdit,
   MdDeleteOutline,
+  MdInsights,
+  MdEditNote,
 } from "react-icons/md";
 import { PhotoField } from "../_components/photo-field";
-import { buildProductionSummary, calcProductionEfficiency, SUSPICIOUS_PRODUCTIVITY_PCT, type ProductionRunInput } from "@/lib/production-calculator";
+import { buildProductionSummary, calcProductionEfficiency, summarizeRuns, SUSPICIOUS_PRODUCTIVITY_PCT, type ProductionRunInput } from "@/lib/production-calculator";
 import {
   createEmptyProductionRunFilters,
   filterProductionRuns,
@@ -42,6 +44,8 @@ import { efficiencyTone } from "@/lib/production-tone";
 import { useRealtimeRefresh } from "@/lib/hooks/use-realtime-refresh";
 import { useConfirm } from "@/app/components/confirm-dialog";
 import { SimpleSelect } from "../_components/simple-select";
+import { Tabs } from "../_components/ops-ui";
+import { IndicatorsTab } from "./indicators-tab";
 import { SkeletonPanelPage } from "../../components/skeleton";
 
 const MAX_NUM = 999_999_999;
@@ -226,6 +230,7 @@ export default function ProduccionPage() {
   const [submitted, setSubmitted] = useState(false);
   const [form, setForm] = useState<FormState>(emptyForm());
   const [detail, setDetail] = useState<RunListItem | null>(null);
+  const [tab, setTab] = useState<"registro" | "indicadores">("registro");
 
   const [filters, setFilters] = useState<ProductionRunFilters>(createEmptyProductionRunFilters);
   const [draft, setDraft] = useState<ProductionRunFilters>(createEmptyProductionRunFilters);
@@ -650,36 +655,7 @@ export default function ProduccionPage() {
     "Detenida (min)",
   ];
 
-  const historyStats = useMemo(() => {
-    const produced = filteredRuns.reduce((s, r) => s + r.produced, 0);
-    const good = filteredRuns.reduce((s, r) => s + r.summary.goodPieces, 0);
-    const damaged = filteredRuns.reduce((s, r) => s + r.damaged, 0);
-    // Productividad: producidas vs lo que la máquina podía hacer (ciclo y cavidades) sin contar paradas.
-    // Se pondera por capacidad: suma producidas / suma capacidades. Quedan fuera las corridas sin
-    // capacidad calculable y las que pasan del tope (ciclo casi seguro mal capturado), contadas aparte.
-    let capProduced = 0;
-    let capacity = 0;
-    let excluded = 0;
-    for (const r of filteredRuns) {
-      const { expectedPieces, efficiencyPercentage } = calcProductionEfficiency(r);
-      if (expectedPieces <= 0) continue;
-      if (efficiencyPercentage !== null && efficiencyPercentage > SUSPICIOUS_PRODUCTIVITY_PCT) {
-        excluded += 1;
-        continue;
-      }
-      capProduced += r.produced;
-      capacity += expectedPieces;
-    }
-    return {
-      count: filteredRuns.length,
-      produced,
-      good,
-      damaged,
-      quality: produced > 0 ? (good / produced) * 100 : 0,
-      productivity: capacity > 0 ? (capProduced / capacity) * 100 : null,
-      excluded,
-    };
-  }, [filteredRuns]);
+  const historyStats = useMemo(() => summarizeRuns(filteredRuns), [filteredRuns]);
 
   const pageNumbers = useMemo(() => {
     const windowSize = 5;
@@ -811,6 +787,19 @@ export default function ProduccionPage() {
         </div>
       )}
 
+      <Tabs
+        tabs={[
+          { key: "registro", label: isOpsJefe ? "Recorridas" : "Registro", icon: <MdEditNote size={16} /> },
+          { key: "indicadores", label: "Indicadores", icon: <MdInsights size={16} /> },
+        ]}
+        value={tab}
+        onChange={setTab}
+      />
+
+      {tab === "indicadores" && <IndicatorsTab runs={runs} />}
+
+      {/* Oculto en vez de desmontado para no perder lo escrito en el formulario. */}
+      <div hidden={tab !== "registro"}>
       {editingId && (
         <div className="mb-5 rounded-xl border border-[#27B1B8] bg-[#F0FAFA] px-4 py-3 text-sm font-semibold text-[#0C535B]">
           Corrigiendo la corrida N° {form.orderNumber || "—"}. Guarda los cambios o cancela para volver al registro nuevo.
@@ -1688,6 +1677,8 @@ export default function ProduccionPage() {
             </div>
           </div>
         )}
+      </div>
+
       </div>
 
       {detail && <DetailModal run={detail} onClose={() => setDetail(null)} />}

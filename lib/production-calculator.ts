@@ -92,3 +92,40 @@ export function sanitizeProductionNumber(value: number, opts?: { min?: number; m
   if (n > max) n = max;
   return n;
 }
+
+/**
+ * Totales de un grupo de corridas. La productividad se pondera por capacidad
+ * (suma producidas / suma capacidades); quedan fuera las corridas sin capacidad
+ * calculable y las que pasan del tope (ciclo casi seguro mal capturado).
+ */
+export function summarizeRuns(
+  runs: (ProductionRunInput & Parameters<typeof calcProductionEfficiency>[0])[],
+) {
+  let produced = 0, good = 0, damaged = 0, capProduced = 0, capacity = 0, excluded = 0, runMinutes = 0, downtimeMinutes = 0;
+  for (const r of runs) {
+    produced += r.produced;
+    good += calcGoodPieces(r);
+    damaged += r.damaged;
+    downtimeMinutes += r.downtimeMinutes ?? 0;
+    const { durationMinutes, expectedPieces, efficiencyPercentage } = calcProductionEfficiency(r);
+    runMinutes += durationMinutes;
+    if (expectedPieces <= 0) continue;
+    if (efficiencyPercentage !== null && efficiencyPercentage > SUSPICIOUS_PRODUCTIVITY_PCT) {
+      excluded += 1;
+      continue;
+    }
+    capProduced += r.produced;
+    capacity += expectedPieces;
+  }
+  return {
+    count: runs.length,
+    produced,
+    good,
+    damaged,
+    runMinutes,
+    downtimeMinutes,
+    quality: produced > 0 ? (good / produced) * 100 : 0,
+    productivity: capacity > 0 ? (capProduced / capacity) * 100 : null,
+    excluded,
+  };
+}
