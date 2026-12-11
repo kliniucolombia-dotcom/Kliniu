@@ -6,7 +6,9 @@ import {
   MdAdd,
   MdArrowBack,
   MdAutorenew,
+  MdBolt,
   MdCheckCircle,
+  MdContentCopy,
   MdClose,
   MdDeleteOutline,
   MdErrorOutline,
@@ -19,6 +21,7 @@ import {
   MdDoneAll,
   MdMoreVert,
   MdReply,
+  MdShortcut,
   MdAttachFile,
   MdOutlineEmojiEmotions,
   MdInsertDriveFile,
@@ -39,6 +42,8 @@ import {
   MdWhatsapp,
   MdNotificationsActive,
 } from "react-icons/md";
+import { useQuickReplies } from "./quick-replies";
+import { ForwardModal } from "./forward-modal";
 import { useConfirm } from "@/app/components/confirm-dialog";
 import Link from "next/link";
 import { useRealtimeRefresh } from "@/lib/hooks/use-realtime-refresh";
@@ -767,8 +772,10 @@ export default function WhatsappPanelPage() {
     input.click();
   };
   const draftRef = useRef<HTMLTextAreaElement>(null);
+  const quickReplies = useQuickReplies(draft, setDraft);
   const [replyTo, setReplyTo] = useState<Message | null>(null);
   const [messageMenu, setMessageMenu] = useState<{ message: Message; top: number; left: number } | null>(null);
+  const [forwardText, setForwardText] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -2180,7 +2187,7 @@ export default function WhatsappPanelPage() {
                             const rect = event.currentTarget.getBoundingClientRect();
                             setMessageMenu({
                               message,
-                              top: rect.bottom + 4,
+                              top: Math.min(rect.bottom + 4, window.innerHeight - 130),
                               left: Math.min(Math.max(8, rect.left - (isCustomer ? 0 : 140)), window.innerWidth - 168),
                             });
                           }}
@@ -2251,6 +2258,7 @@ export default function WhatsappPanelPage() {
                     </button>
                   </div>
                 ) : null}
+                {quickReplies.menu}
                 <div className="mx-auto flex max-w-3xl items-end gap-2">
                   <input
                     ref={fileInputRef}
@@ -2269,6 +2277,7 @@ export default function WhatsappPanelPage() {
                     }}
                     className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[#64748B] transition hover:bg-[#F1F5F9]"
                     aria-label="Adjuntar archivo"
+                    title="Adjuntar archivo"
                   >
                     <MdAttachFile size={22} />
                   </button>
@@ -2280,14 +2289,25 @@ export default function WhatsappPanelPage() {
                     }}
                     className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[#64748B] transition hover:bg-[#F1F5F9]"
                     aria-label="Insertar emoji"
+                    title="Insertar emoji"
                   >
                     <MdOutlineEmojiEmotions size={22} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={quickReplies.toggle}
+                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[#64748B] transition hover:bg-[#F1F5F9]"
+                    aria-label="Atajos"
+                    title="Atajos (escribe /)"
+                  >
+                    <MdBolt size={22} />
                   </button>
                   <textarea
                     ref={draftRef}
                     value={draft}
                     onChange={(event) => setDraft(event.target.value)}
                     onKeyDown={(event) => {
+                      if (quickReplies.onKeyDown(event)) return;
                       if (event.key === "Enter" && !event.shiftKey) {
                         event.preventDefault();
                         handleSend();
@@ -2298,7 +2318,7 @@ export default function WhatsappPanelPage() {
                     name="whatsapp-message"
                     aria-label="Mensaje de WhatsApp"
                     autoComplete="off"
-                    placeholder="Escribe un mensaje…"
+                    placeholder="Escribe un mensaje o / para atajos…"
                     className="max-h-32 min-h-11 flex-1 resize-none rounded-2xl border border-[#CBD5E1] bg-[#F8FAFC] px-4 py-3 text-sm outline-none transition focus:border-[#27B1B8] focus:bg-white focus:ring-4 focus:ring-[#27B1B8]/10"
                   />
                   <button
@@ -2307,6 +2327,7 @@ export default function WhatsappPanelPage() {
                     disabled={sending || (!draft.trim() && !attachment)}
                     className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#0E7C82] text-white shadow-lg shadow-[#0E7C82]/20 transition hover:bg-[#086970] disabled:cursor-not-allowed disabled:opacity-45"
                     aria-label="Enviar mensaje"
+                    title="Enviar mensaje"
                   >
                     <MdSend size={18} />
                   </button>
@@ -2442,11 +2463,38 @@ export default function WhatsappPanelPage() {
                   >
                     <MdReply size={18} /> Responder
                   </button>
+                  <button
+                    type="button"
+                    disabled={isMediaPlaceholder(messageMenu.message)}
+                    onClick={() => {
+                      void navigator.clipboard.writeText(messageMenu.message.content);
+                      setMessageMenu(null);
+                    }}
+                    className="flex w-full items-center gap-2 px-3 py-2 text-left text-[#0F172A] hover:bg-[#F1F5F9] disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    <MdContentCopy size={18} /> Copiar
+                  </button>
+                  <button
+                    type="button"
+                    disabled={Boolean(messageMenu.message.mediaType)}
+                    title={messageMenu.message.mediaType ? "Por ahora solo se reenvía texto" : undefined}
+                    onClick={() => {
+                      setForwardText(messageMenu.message.content);
+                      setMessageMenu(null);
+                    }}
+                    className="flex w-full items-center gap-2 px-3 py-2 text-left text-[#0F172A] hover:bg-[#F1F5F9] disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    <MdShortcut size={18} /> Reenviar
+                  </button>
                 </div>
               </>,
               document.body,
             )
           : null}
+
+        {forwardText !== null ? (
+          <ForwardModal text={forwardText} targets={conversations} onClose={() => setForwardText(null)} />
+        ) : null}
 
         <aside className={`hidden w-[280px] shrink-0 overflow-y-auto border-l border-[#E2E8F0] bg-[#F8FAFC] p-3 xl:block ${selected ? '' : 'opacity-50'}`}>
           {selected ? (
