@@ -3,6 +3,7 @@ import { after } from "next/server";
 import type { ShippingStatus } from "@/generated/prisma/client";
 import { estadoLabel, logCarrierEvent } from "@/lib/coordinadora-eventos";
 import { type CustomerNoticeKind, notifyCustomer, notifyNovelty } from "@/lib/coordinadora-notify";
+import { sendToSheet } from "@/lib/coordinadora-sheets";
 import { updateOrderShipping } from "@/lib/orders";
 import { prisma } from "@/lib/prisma";
 import { broadcastPanelUpdate } from "@/lib/realtime";
@@ -20,7 +21,13 @@ type Evento = {
   desc_estado?: string;
   fecha?: string;
   hora?: string;
+  // Al cerrar una guía por incidencia: vinculo_guia "1" devolución, "2" cambio de destino; auxiliar = guía nueva.
+  vinculo_guia?: string;
+  auxiliar?: string;
+  anterior?: string; // en la guía auxiliar: la guía original
 };
+
+const VINCULO: Record<string, string> = { "1": "Devolución", "2": "Cambio de destino" };
 
 // 2 terminal origen · 3 transporte · 4 terminal destino · 5 reparto · 9 punto Droop → en camino. 6 entregada.
 // 8 (cerrado por incidencia) y el resto no cambian el estado: quedan en notas.
@@ -56,11 +63,29 @@ export async function POST(request: Request, { params }: { params: Promise<{ tok
     where: { carrier: "Coordinadora", trackingNumber: guia },
     select: { id: true, shippingStatus: true, carrier: true, trackingNumber: true, adminNotes: true },
   });
+  const esNovedad = Boolean(ev.codigo_estado);
+  const codigoEstado = (esNovedad ? ev.codigo_estado : ev.codigo)?.trim() ?? "";
+  const cuando = [ev.fecha, ev.hora?.replace(/\s/g, "").slice(0, 5)].filter(Boolean).join(" ");
+
+  const vinculo = VINCULO[ev.vinculo_guia?.trim() ?? ""];
+  const referencia = ev.referencia?.trim() || order?.id || "";
+
+  // A la hoja van todas las guías, también las creadas fuera del sistema.
+  after(() =>
+    sendToSheet({
+      guia,
+      pedido: ev.anterior?.trim() ? `${referencia} (viene de la guía ${ev.anterior.trim()})`.trim() : referencia,
+      estado: vinculo ?? estadoLabel(codigoEstado, ev.desc_estado),
+      novedad: vinculo
+        ? `${vinculo} con la guía ${ev.auxiliar?.trim() || "sin número"}`
+        : esNovedad ? ev.comment?.trim() || `Novedad ${ev.codigo ?? ""}`.trim() : "",
+      fecha: cuando,
+    }).catch((e) => console.error("[coordinadora] sheets", guia, e)),
+  );
+
   // 200 aunque no exista: si respondemos error, Pub/Sub reintenta sin fin (guías creadas fuera del sistema).
   if (!order) return Response.json({ received: true });
 
-  const esNovedad = Boolean(ev.codigo_estado);
-  const codigoEstado = (esNovedad ? ev.codigo_estado : ev.codigo)?.trim() ?? "";
   const siguiente = ESTADO[codigoEstado];
   // Nunca retroceder (eventos fuera de orden) ni tocar pedidos cancelados.
   const nuevoEstado =
@@ -68,7 +93,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ tok
       ? siguiente
       : order.shippingStatus;
 
-  const cuando = [ev.fecha, ev.hora?.replace(/\s/g, "").slice(0, 5)].filter(Boolean).join(" ");
   // Historial de la guía en el pedido (todos los avisos, cambien o no el estado).
   await logCarrierEvent(order.id, {
     tipo: esNovedad ? "novedad" : "estado",
